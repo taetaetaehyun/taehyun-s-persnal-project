@@ -2820,13 +2820,19 @@ function judgeControlChart(state, newLots) {
   const xLots = pick(state.xFlags.map(f => f.length > 0)), rLots = pick(state.rFlags.map(f => f.length > 0));
   const uslLots = state.rUsl !== null ? pick(state.ranges.map(r => r > state.rUsl)) : [];
   if (!items.length && !uslLots.length) return null;
+  // 위반 항목 번호 (Xbar·R 합쳐서): 예) 1/3/8번 항목 위반
+  const nums = [...new Set(items.map(x => x.rule))].sort((a, b) => a - b);
+  const head = [];
+  if (nums.length) head.push(`${nums.join('/')}번 항목 위반`);
+  if (uslLots.length) head.push('R USL 초과');
   const parts = [];
   ['Xbar', 'R'].forEach(c => {
     const rules = items.filter(x => x.chart === c).map(x => x.rule);
-    if (rules.length) parts.push(`${c} Rule ${rules.join(',')}`);
+    if (rules.length) parts.push(`${c} ${rules.join('/')}`);
   });
   if (uslLots.length) parts.push(`R USL 초과 ${uslLots.length}건`);
-  return { state, items, others, xLots, rLots, uslLots, summary: parts.join(' / ') };
+  items.sort((a, b) => a.rule - b.rule || (a.chart === 'Xbar' ? -1 : 1));
+  return { state, items, others, xLots, rLots, uslLots, nums, summary: head.join(' + '), detail: parts.join(', ') };
 }
 
 // 메일 본문용: Rule 별 의미 / 점검 포인트 (R 관리도는 산포 관점)
@@ -2878,7 +2884,8 @@ function violationRows(state, chart, rule, i) {
 function buildAlert(rec, judge, newLots) {
   const lots = lotRangeText(rec);
   const st = judge.state;
-  const subject = `[관리도 이상] ${rec['제목(조성)']} ${lots} - ${judge.summary} (${rec['기록ID'].slice(0, 15)})`
+  const subject = `[관리도 이상] ${judge.summary} - ${rec['제목(조성)']} ${lots} (${judge.detail}) ${rec['기록ID'].slice(0, 15)}`
+    .replace(/\//g, '／')                       // 파일 이름에 / 를 못 쓰므로 전각 ／ (메일 제목에서는 똑같이 보임)
     .replace(/[\\/:*?"<>|]/g, '_').slice(0, 150);
   const meaning = x => x.chart === 'R' ? R_MEANING[x.rule] : CC_RULES[x.rule][1];
   const criteria = x => x.chart === 'R' && x.rule === 1 ? '1개 점이 UCL 외측 (R 관리도는 UCL 만 사용)' : CC_RULES[x.rule][0];
@@ -2888,7 +2895,7 @@ function buildAlert(rec, judge, newLots) {
     'Xbar UCL': rec['Xbar UCL'], 'Xbar CL': rec['Xbar CL'], 'Xbar LCL': rec['Xbar LCL'],
     'R UCL': rec['R UCL'], 'R CL': rec['R CL'], 'R USL': rec['R USL'],
     'Xbar 이상 Lot': judge.xLots.join(', '), 'R 이상 Lot': judge.rLots.join(', '), 'R USL 초과 Lot': judge.uslLots.join(', '),
-    '판정': judge.summary,
+    '판정': `${judge.summary} (${judge.detail})`,
     '판정 상세': judge.items.map(x => `${x.chart} Rule ${x.rule}(${meaning(x)}): ${x.lots.join(', ')}`).join(' / '),
     'SPC파일': rec['SPC파일'], '그래프(XbarR)': rec['그래프(XbarR)'], '메일파일': `${ALERT_MAIL_DIR}/${subject}.html`
   };
@@ -2899,9 +2906,12 @@ function buildAlert(rec, judge, newLots) {
   const red = t => `<b style="color:#c0392b">${t}</b>`;
 
   // 요약 (Rule 별 한 줄)
-  const summaryList = judge.items.map(x => `<li>${red(`${x.chart} 관리도 Rule ${x.rule}`)} - ${xmlEsc(criteria(x))}` +
-    ` → <b>${xmlEsc(meaning(x))}</b> (Lot ${xmlEsc(x.lots.join(', '))})</li>`).join('') +
-    (judge.uslLots.length ? `<li>${red('R 관리도 USL 초과')} - Lot 내 범위가 규격(USL ${xmlEsc(rec['R USL'])})을 넘음 (Lot ${xmlEsc(judge.uslLots.join(', '))})</li>` : '');
+  const summaryList = judge.nums.map(n => {
+    const its = judge.items.filter(x => x.rule === n);
+    return `<li>${red(`${n}번 항목 위반`)} (Rule ${n}) - ${xmlEsc(CC_RULES[n][0])} → <b>${xmlEsc(its.map(meaning).join(' / '))}</b>` +
+      `<br><span style="color:#374151">${its.map(x => `${x.chart} 관리도: Lot ${xmlEsc(x.lots.join(', '))}`).join(' · ')}</span></li>`;
+  }).join('') +
+    (judge.uslLots.length ? `<li>${red('R USL 초과')} - Lot 내 범위가 규격(USL ${xmlEsc(rec['R USL'])})을 넘음<br><span style="color:#374151">Lot ${xmlEsc(judge.uslLots.join(', '))}</span></li>` : '');
 
   // Rule 별 상세: 판정 기준, 의미, 점검 포인트, 위반 구간 타점 표
   // 같은 Rule 이 여러 Lot 에서 나면 위반 구간을 합쳐 한 덩어리로
@@ -2924,7 +2934,7 @@ function buildAlert(rec, judge, newLots) {
           td(r.value) + td(r.cl) + td(r.ucl) + (isX ? td(r.lcl) : '') + td(r.z) + `</tr>`;
       }).join('') + `</table>`;
     return `<div style="border:1px solid #f3c2c2;border-left:5px solid #c0392b;padding:8px 12px;margin:12px 0;background:#fffafa">` +
-      `<div style="font-size:14px">${red(`${x.chart} 관리도 · Rule ${x.rule}`)} &nbsp;(Lot ${xmlEsc(x.lots.join(', '))})</div>` +
+      `<div style="font-size:14px">${red(`${x.rule}번 항목 위반 · ${x.chart} 관리도`)} &nbsp;(Rule ${x.rule}, Lot ${xmlEsc(x.lots.join(', '))})</div>` +
       `<table style="border-collapse:collapse;margin:6px 0">` +
       tr('판정 기준', xmlEsc(criteria(x))) + tr('의미', red(xmlEsc(meaning(x)))) +
       tr('위반 구간', xmlEsc(v.from === v.to ? v.to : rows.length === 1 + rows[rows.length - 1].idx - rows[0].idx
@@ -2943,7 +2953,8 @@ function buildAlert(rec, judge, newLots) {
 
   const body = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${xmlEsc(subject)}</title></head>` +
     `<body style="font-family:'Malgun Gothic',sans-serif;font-size:13px">` +
-    `<p style="font-size:15px">${red('새로 추가된 Lot 에서 Xbar-R 관리도 이상이 감지되었습니다.')}</p>` +
+    `<p style="font-size:20px;margin:4px 0">${red(xmlEsc(judge.summary))}</p>` +
+    `<p style="margin:0 0 6px">새로 추가된 Lot 에서 Xbar-R 관리도 이상이 감지되었습니다. (${xmlEsc(judge.detail)})</p>` +
     `<ul style="margin:4px 0 12px;padding-left:20px">${summaryList}</ul>` +
     `<table style="border-collapse:collapse">` +
     tr('제목(조성)', xmlEsc(rec['제목(조성)'])) + tr('Lot', xmlEsc(lots)) +

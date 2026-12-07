@@ -2768,7 +2768,8 @@ async function saveToCsvOnce() {
     }
     await refreshRecords(false);
     const oldLots = new Set(replaced.flatMap(recordLots));
-    const alertText = await sendControlAlert(rec, judgeControlChart(lastCharts.xbarr), dataCols.map(c => c.name).filter(l => !oldLots.has(l)));
+    const addedLots = dataCols.map(c => c.name).filter(l => !oldLots.has(l));
+    const alertText = await sendControlAlert(rec, judgeControlChart(lastCharts.xbarr, addedLots), addedLots);
     alert(`공용 폴더에 저장했습니다.\n제목: ${rec['제목(조성)']}\nLot: ${lotRangeText(rec)}\n\n- ${RESULT_CSV}` +
       (replaced.length ? `\n- 이전 기록 ${replaced.map(lotRangeText).join(', ')} 은(는) 이번 기록으로 대체되어 삭제했습니다.` : '') +
       (histName ? `\n- ${IMG_DIR}\\${histName}` : '') + (xbarrName ? `\n- ${IMG_DIR}\\${xbarrName}` : '') +
@@ -2808,10 +2809,14 @@ let alertDirHandle = null;
 let pendingAlert = null;     // 알림 폴더에 쓰지 못한 알림 (다시 보내기용)
 
 // Xbar-R 관리도 판단: 이상이 없으면 null
-function judgeControlChart(state) {
+// newLots 를 주면 그 Lot 에서 난 이상만 알림 대상 (이어서 저장할 때 예전 Lot 의 같은 이상으로 메일이 반복되지 않도록)
+function judgeControlChart(state, newLots) {
   if (!state) return null;
-  const pick = flags => state.labels.filter((_, i) => flags[i]).map(String);
-  const items = controlViolations(state);
+  const isNew = l => !newLots || newLots.includes(l);
+  const pick = flags => state.labels.filter((_, i) => flags[i]).map(String).filter(isNew);
+  const all = controlViolations(state);
+  const items = all.map(x => ({ ...x, lots: x.lots.filter(isNew) })).filter(x => x.lots.length);
+  const others = newLots ? all.map(x => ({ ...x, lots: x.lots.filter(l => !isNew(l)) })).filter(x => x.lots.length) : [];
   const xLots = pick(state.xFlags.map(f => f.length > 0)), rLots = pick(state.rFlags.map(f => f.length > 0));
   const uslLots = state.rUsl !== null ? pick(state.ranges.map(r => r > state.rUsl)) : [];
   if (!items.length && !uslLots.length) return null;
@@ -2821,7 +2826,7 @@ function judgeControlChart(state) {
     if (rules.length) parts.push(`${c} Rule ${rules.join(',')}`);
   });
   if (uslLots.length) parts.push(`R USL 초과 ${uslLots.length}건`);
-  return { items, xLots, rLots, uslLots, summary: parts.join(' / ') };
+  return { items, others, xLots, rLots, uslLots, summary: parts.join(' / ') };
 }
 
 function buildAlert(rec, judge, newLots) {
@@ -2843,7 +2848,7 @@ function buildAlert(rec, judge, newLots) {
     `<td style="padding:4px 10px;border:1px solid #d1d5db">${v}</td></tr>`;
   const body = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${xmlEsc(subject)}</title></head>` +
     `<body style="font-family:'Malgun Gothic',sans-serif;font-size:13px">` +
-    `<p><b style="color:#c0392b">Xbar-R 관리도 이상이 감지되었습니다.</b><br>${xmlEsc(judge.summary)}</p>` +
+    `<p><b style="color:#c0392b">새로 추가된 Lot 에서 Xbar-R 관리도 이상이 감지되었습니다.</b><br>${xmlEsc(judge.summary)}</p>` +
     `<table style="border-collapse:collapse">` +
     tr('제목(조성)', xmlEsc(rec['제목(조성)'])) + tr('Lot', xmlEsc(lots)) +
     tr('이번에 추가된 Lot', xmlEsc(newLots.join(', ') || '-')) +
@@ -2854,9 +2859,11 @@ function buildAlert(rec, judge, newLots) {
     tr('R UCL / CL' + (rec['R USL'] ? ' / USL' : ''), xmlEsc(`${rec['R UCL']} / ${rec['R CL']}` + (rec['R USL'] ? ` / ${rec['R USL']}` : ''))) +
     judge.items.map(x => tr(`${x.chart} Rule ${x.rule}`, xmlEsc(`${CC_RULES[x.rule][0]} (${CC_RULES[x.rule][1]})`) + '<br>Lot: ' + lotList(x.lots))).join('') +
     (judge.uslLots.length ? tr('R USL 초과 Lot', lotList(judge.uslLots)) : '') +
+    (judge.others.length ? tr('(참고) 기존 Lot 이상', xmlEsc(judge.others.map(x => `${x.chart} Rule ${x.rule}: ${x.lots.join(', ')}`).join(' / ')) +
+      '<br><span style="color:#6b7280">이전 저장 때 이미 알림 대상이었던 Lot</span>') : '') +
     (rec['SPC파일'] ? tr('SPC 파일', xmlEsc(win(rec['SPC파일'])) + '<br>시트: ' + xmlEsc(rec['SPC파일'].split('#')[1] || '')) : '') +
     (rec['그래프(XbarR)'] ? tr('Xbar-R 그래프', xmlEsc(win(rec['그래프(XbarR)']))) : '') +
-    `</table><p style="color:#6b7280;font-size:12px">빨간 굵은 글씨 = 이번 저장에서 새로 추가된 Lot<br>` +
+    `</table><p style="color:#6b7280;font-size:12px">이번 저장에서 새로 추가된 Lot 에서 난 이상만 알림을 보냅니다.<br>` +
     `공정능력 산출 프로그램이 자동으로 보낸 메일입니다.</p></body></html>`;
   return { subject, row, body };
 }
@@ -2879,7 +2886,10 @@ async function writeAlert(alertData) {
 
 // 저장 직후 호출. 결과 문구를 돌려줌
 async function sendControlAlert(rec, judge, newLots) {
-  if (!judge) return '';
+  if (!judge) {
+    const any = judgeControlChart(lastCharts.xbarr);
+    return any ? `\n\n※ 관리도 이상(${any.summary})이 있지만 모두 이전에 저장된 Lot 이라 메일 알림은 보내지 않았습니다.` : '';
+  }
   const alertData = buildAlert(rec, judge, newLots);
   if (!alertDirHandle) {
     pendingAlert = alertData; setAlertStatus();

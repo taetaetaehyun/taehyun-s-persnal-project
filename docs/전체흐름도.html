@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>공정능력 · 관리도 이상 알림 전체 흐름</title>
+<style>
+  :root {
+    --ink: #1f2937; --muted: #6b7280; --line: #d1d5db; --lane: #f8fafc; --lane2: #ffffff;
+    --person: #fef3c7; --person-b: #d97706;
+    --prog: #dbeafe; --prog-b: #1d4ed8;
+    --mes: #ede9fe; --mes-b: #6d28d9;
+    --store: #dcfce7; --store-b: #15803d;
+    --auto: #e0f2fe; --auto-b: #0369a1;
+    --alert: #fee2e2; --alert-b: #b91c1c;
+    --arrow: #475569;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ffffff; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'WenQuanYi Zen Hei', sans-serif; color: var(--ink); }
+  .sheet { width: 1680px; padding: 28px 32px 24px; background: #fff; }
+  .sheet + .sheet { border-top: 6px solid #e5e7eb; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.5px; }
+  h1 .tag { display: inline-block; font-size: 14px; font-weight: 700; padding: 3px 10px; border-radius: 999px; vertical-align: 4px; margin-left: 8px; }
+  .tag.now { background: var(--prog); color: var(--prog-b); }
+  .tag.mes { background: var(--mes); color: var(--mes-b); }
+  .sub { font-size: 14px; color: var(--muted); margin: 0 0 16px; }
+
+  .flow { position: relative; display: grid; grid-template-columns: 132px repeat(9, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .lane-name { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-weight: 700; font-size: 14px; padding: 8px; border-right: 1px solid var(--line); line-height: 1.35; }
+  .lane-name small { display: block; margin-top: 3px; font-weight: 400; font-size: 11px; color: var(--muted); }
+  .cell { min-height: 112px; padding: 10px 7px; display: flex; align-items: center; justify-content: center; }
+  .row-odd { background: var(--lane); }
+  .row-even { background: var(--lane2); }
+  .row-sep { border-top: 1px dashed var(--line); }
+
+  .box { position: relative; z-index: 2; width: 100%; border-radius: 9px; border: 2px solid; padding: 8px 9px; font-size: 12.5px; line-height: 1.42; background: #fff; }
+  .box b.t { display: block; font-size: 14px; margin-bottom: 3px; }
+  .box .n { display: inline-flex; width: 21px; height: 21px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700; align-items: center; justify-content: center; margin-right: 5px; vertical-align: 1px; }
+  .box ul { margin: 2px 0 0; padding-left: 15px; }
+  .box li { margin: 0; }
+  .box .path { font-family: Consolas, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
+  .person { background: var(--person); border-color: var(--person-b); } .person .n { background: var(--person-b); }
+  .prog { background: var(--prog); border-color: var(--prog-b); } .prog .n { background: var(--prog-b); }
+  .mes { background: var(--mes); border-color: var(--mes-b); } .mes .n { background: var(--mes-b); }
+  .store { background: var(--store); border-color: var(--store-b); } .store .n { background: var(--store-b); }
+  .auto { background: var(--auto); border-color: var(--auto-b); } .auto .n { background: var(--auto-b); }
+  .mail { background: var(--alert); border-color: var(--alert-b); } .mail .n { background: var(--alert-b); }
+  .badge { position: absolute; top: -11px; right: 8px; background: var(--mes-b); color: #fff; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
+  .badge.same { background: #64748b; }
+
+  .decision { position: relative; z-index: 2; width: 124px; height: 124px; display: flex; align-items: center; justify-content: center; }
+  .decision::before { content: ''; position: absolute; inset: 14px; transform: rotate(45deg); background: #fff7ed; border: 2px solid #c2410c; border-radius: 8px; }
+  .decision span { position: relative; text-align: center; font-size: 12.5px; font-weight: 700; color: #9a3412; line-height: 1.35; }
+  .end { position: relative; z-index: 2; border: 2px dashed #94a3b8; color: #475569; border-radius: 999px; padding: 7px 12px; font-size: 12.5px; background: #fff; text-align: center; }
+
+  svg.arrows { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+  svg.arrows text { font-size: 12px; font-weight: 700; fill: #9a3412; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+
+  .bottom { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 14px; margin-top: 16px; }
+  .note { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 12.5px; line-height: 1.6; }
+  .note h3 { margin: 0 0 6px; font-size: 14px; }
+  .note ul { margin: 0; padding-left: 17px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; margin-top: 10px; color: var(--muted); }
+  .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 2px solid; vertical-align: -3px; margin-right: 4px; }
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 14px; }
+  .rules div { white-space: nowrap; }
+  .cmp td, .cmp th { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+  .cmp { border-collapse: collapse; width: 100%; }
+  .cmp th { background: #f3f4f6; }
+</style>
+</head>
+<body>
+
+<!-- ======================= 현재 버전 ======================= -->
+<section class="sheet" id="now">
+  <h1>공정능력 산출 · 관리도 이상 메일 알림 전체 흐름 <span class="tag now">현재 버전 (HTML)</span></h1>
+  <p class="sub">작업자는 Lot 별 Raw Data 입력과 [결과 저장]만 하면, 산출 · 판정 · 기록 · SPC 엑셀 · 이상 메일 발송까지 자동으로 진행됩니다.</p>
+  <div class="flow" data-flow>
+    <div class="lane-name row-odd">작업자</div>
+    <div class="cell row-odd" style="grid-column:2"><div class="box person" id="n1"><b class="t"><span class="n">1</span>Raw Data 입력</b>엑셀에서 Lot 별 측정값 복사 → 워크시트에 붙여넣기<br>조성 · 규격(LSL/USL) 입력</div></div>
+    <div class="cell row-odd" style="grid-column:3"></div><div class="cell row-odd" style="grid-column:4"></div>
+    <div class="cell row-odd" style="grid-column:5"><div class="box person" id="n4"><b class="t"><span class="n">4</span>결과 확인 · [결과 저장]</b>결과 리포트 확인 후 버튼 한 번</div></div>
+    <div class="cell row-odd" style="grid-column:6"></div><div class="cell row-odd" style="grid-column:7"></div><div class="cell row-odd" style="grid-column:8"></div><div class="cell row-odd" style="grid-column:9"></div><div class="cell row-odd" style="grid-column:10"></div>
+
+    <div class="lane-name row-even row-sep">공정능력 산출<br>프로그램<small>HTML (Chrome / Edge)</small></div>
+    <div class="cell row-even row-sep" style="grid-column:2"></div>
+    <div class="cell row-even row-sep" style="grid-column:3"><div class="box prog" id="n2"><b class="t"><span class="n">2</span>공정능력 산출 · 차트</b>Cp · Cpk · Pp · Ppk · PPM<br>(Minitab 과 같은 계산)<br>히스토그램 · Xbar-R 관리도</div></div>
+    <div class="cell row-even row-sep" style="grid-column:4"><div class="box prog" id="n3"><b class="t"><span class="n">3</span>관리도 판정</b>Minitab 특수 원인 검정<br>Xbar Rule 1~8<br>R Rule 1~4 · R USL</div></div>
+    <div class="cell row-even row-sep" style="grid-column:5"></div><div class="cell row-even row-sep" style="grid-column:6"></div>
+    <div class="cell row-even row-sep" style="grid-column:7"><div class="decision" id="d1"><span>새로 추가된<br>Lot 에<br>관리도 이상?</span></div></div>
+    <div class="cell row-even row-sep" style="grid-column:8"></div><div class="cell row-even row-sep" style="grid-column:9"></div><div class="cell row-even row-sep" style="grid-column:10"></div>
+
+    <div class="lane-name row-odd row-sep">공용 폴더<small>사내 서버</small></div>
+    <div class="cell row-odd row-sep" style="grid-column:2"></div><div class="cell row-odd row-sep" style="grid-column:3"></div><div class="cell row-odd row-sep" style="grid-column:4"></div><div class="cell row-odd row-sep" style="grid-column:5"></div>
+    <div class="cell row-odd row-sep" style="grid-column:6 / span 1"><div class="box store" id="n5"><b class="t"><span class="n">5</span>결과 저장</b><ul><li>공정능력_결과기록.csv<br>(모든 조성 공용, 원본 데이터 포함)</li><li>그래프 PNG</li><li>SPC\조성.xlsx<br>(조성별, 기록마다 시트)</li></ul></div></div>
+    <div class="cell row-odd row-sep" style="grid-column:7"><div class="end" id="e1">이상 없음<br>메일 없음</div></div>
+    <div class="cell row-odd row-sep" style="grid-column:8"></div><div class="cell row-odd row-sep" style="grid-column:9"></div><div class="cell row-odd row-sep" style="grid-column:10"></div>
+
+    <div class="lane-name row-even row-sep">SharePoint<small>groupware › 문서 › 관리도알림<br>(PC 에 OneDrive 동기화)</small></div>
+    <div class="cell row-even row-sep" style="grid-column:2"></div><div class="cell row-even row-sep" style="grid-column:3"></div><div class="cell row-even row-sep" style="grid-column:4"></div><div class="cell row-even row-sep" style="grid-column:5"></div><div class="cell row-even row-sep" style="grid-column:6"></div><div class="cell row-even row-sep" style="grid-column:7"></div>
+    <div class="cell row-even row-sep" style="grid-column:8"><div class="box store" id="n6"><b class="t"><span class="n">6</span>이상 내역 기록</b><ul><li>관리도이상_목록.csv<br>(이상 이력 list up)</li><li>메일\[관리도 이상] n번 항목 위반 ….html</li></ul></div></div>
+    <div class="cell row-even row-sep" style="grid-column:9"></div><div class="cell row-even row-sep" style="grid-column:10"></div>
+
+    <div class="lane-name row-odd row-sep">Power Automate<small>일반(표준) 커넥터</small></div>
+    <div class="cell row-odd row-sep" style="grid-column:2"></div><div class="cell row-odd row-sep" style="grid-column:3"></div><div class="cell row-odd row-sep" style="grid-column:4"></div><div class="cell row-odd row-sep" style="grid-column:5"></div><div class="cell row-odd row-sep" style="grid-column:6"></div><div class="cell row-odd row-sep" style="grid-column:7"></div><div class="cell row-odd row-sep" style="grid-column:8"></div>
+    <div class="cell row-odd row-sep" style="grid-column:9"><div class="box auto" id="n7"><b class="t"><span class="n">7</span>자동 메일 발송</b>메일 폴더에 파일 생성 감지<br>→ 파일 내용 가져오기<br>→ Outlook 메일 보내기</div></div>
+    <div class="cell row-odd row-sep" style="grid-column:10"></div>
+
+    <div class="lane-name row-even row-sep">담당자<small>Outlook</small></div>
+    <div class="cell row-even row-sep" style="grid-column:2"></div><div class="cell row-even row-sep" style="grid-column:3"></div><div class="cell row-even row-sep" style="grid-column:4"></div><div class="cell row-even row-sep" style="grid-column:5"></div><div class="cell row-even row-sep" style="grid-column:6"></div><div class="cell row-even row-sep" style="grid-column:7"></div><div class="cell row-even row-sep" style="grid-column:8"></div><div class="cell row-even row-sep" style="grid-column:9"></div>
+    <div class="cell row-even row-sep" style="grid-column:10"><div class="box mail" id="n8"><b class="t"><span class="n">8</span>경고 메일 수신</b>제목: n번 항목 위반<br>항목별 기준 · 의미 · 점검 포인트<br>위반 구간 표 · 관리도 그래프</div></div>
+
+    <svg class="arrows"></svg>
+  </div>
+
+  <div class="bottom">
+    <div class="note">
+      <h3>관리도 이상 판정 기준 (Minitab 특수 원인 검정)</h3>
+      <div class="rules">
+        <div>1. 1개 점이 UCL / LCL 외측</div><div>5. 3개 중 2개가 2σ 밖 (같은 쪽)</div>
+        <div>2. 연속 9개 점이 중심선 한쪽</div><div>6. 5개 중 4개가 1σ 밖 (같은 쪽)</div>
+        <div>3. 연속 6개 점이 계속 증가/감소</div><div>7. 연속 15개 점이 ±1σ 이내</div>
+        <div>4. 연속 14개 점이 위아래 교대</div><div>8. 연속 8개 점이 ±1σ 밖</div>
+      </div>
+      <div style="color:var(--muted);margin-top:4px">Xbar 관리도 1~8, R 관리도 1~4 + R USL 초과. 이어서 저장할 때는 새로 추가된 Lot 의 이상만 메일 발송.</div>
+    </div>
+    <div class="note">
+      <h3>저장 위치</h3>
+      <ul>
+        <li>공용 폴더: <span class="path">\\AAS-PTK-CERAMIC\ASKR_Production\01_MFG-line\00. 공정관리\01. Element Line\09. 전반\전반\Chip\선행,양산data\2026</span></li>
+        <li>알림 폴더: SharePoint groupware › 문서 › 관리도알림</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>기대 효과</h3>
+      <ul>
+        <li>Minitab 없이 동일한 공정능력 결과 산출</li>
+        <li>SPC 엑셀 · 결과 기록 수작업 작성 제거</li>
+        <li>관리도 이상 발생 즉시 담당자 자동 통보</li>
+      </ul>
+      <div class="legend">
+        <span><i style="background:var(--person);border-color:var(--person-b)"></i>사람</span>
+        <span><i style="background:var(--prog);border-color:var(--prog-b)"></i>프로그램</span>
+        <span><i style="background:var(--store);border-color:var(--store-b)"></i>저장소</span>
+        <span><i style="background:var(--auto);border-color:var(--auto-b)"></i>자동화</span>
+        <span><i style="background:var(--alert);border-color:var(--alert-b)"></i>메일</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= MES 적용 버전 ======================= -->
+<section class="sheet" id="mes">
+  <h1>공정능력 산출 · 관리도 이상 메일 알림 전체 흐름 <span class="tag mes">MES 적용 버전 (예정)</span></h1>
+  <p class="sub">데이터 입력 · 공정능력 산출 · 차트는 MES 에서, 관리도 판정부터 메일 발송까지는 현재 구성(HTML · 공용 폴더 · SharePoint · Power Automate)을 그대로 사용합니다.</p>
+  <div class="flow" data-flow>
+    <div class="lane-name row-odd">작업자</div>
+    <div class="cell row-odd" style="grid-column:2"><div class="box person" id="m1"><span class="badge">변경</span><b class="t"><span class="n">1</span>MES 에 Raw Data 입력</b>Lot 별 측정값을 MES 에 등록</div></div>
+    <div class="cell row-odd" style="grid-column:3"></div><div class="cell row-odd" style="grid-column:4"></div><div class="cell row-odd" style="grid-column:5"></div><div class="cell row-odd" style="grid-column:6"></div><div class="cell row-odd" style="grid-column:7"></div><div class="cell row-odd" style="grid-column:8"></div><div class="cell row-odd" style="grid-column:9"></div><div class="cell row-odd" style="grid-column:10"></div>
+
+    <div class="lane-name row-even row-sep">MES</div>
+    <div class="cell row-even row-sep" style="grid-column:2"></div>
+    <div class="cell row-even row-sep" style="grid-column:3"><div class="box mes" id="m2"><span class="badge">MES 이관</span><b class="t"><span class="n">2</span>공정능력 산출 · 차트</b>Cp · Cpk · Pp · Ppk · PPM<br>히스토그램 · Xbar-R 차트</div></div>
+    <div class="cell row-even row-sep" style="grid-column:4"></div><div class="cell row-even row-sep" style="grid-column:5"></div><div class="cell row-even row-sep" style="grid-column:6"></div><div class="cell row-even row-sep" style="grid-column:7"></div><div class="cell row-even row-sep" style="grid-column:8"></div><div class="cell row-even row-sep" style="grid-column:9"></div><div class="cell row-even row-sep" style="grid-column:10"></div>
+
+    <div class="lane-name row-odd row-sep">관리도 판정<br>프로그램<small>HTML</small></div>
+    <div class="cell row-odd row-sep" style="grid-column:2"></div><div class="cell row-odd row-sep" style="grid-column:3"></div>
+    <div class="cell row-odd row-sep" style="grid-column:4"><div class="box prog" id="m3"><span class="badge">신규 연계</span><b class="t"><span class="n">3</span>MES 데이터 받기</b>MES 측정 데이터를 불러옴<br><span style="color:var(--muted)">(연계 방식: MES 내보내기 파일 / DB 조회 - 협의 필요)</span></div></div>
+    <div class="cell row-odd row-sep" style="grid-column:5"><div class="box prog" id="m4"><span class="badge same">현재와 동일</span><b class="t"><span class="n">4</span>관리도 판정</b>Xbar Rule 1~8<br>R Rule 1~4 · R USL</div></div>
+    <div class="cell row-odd row-sep" style="grid-column:6"></div>
+    <div class="cell row-odd row-sep" style="grid-column:7"><div class="decision" id="d2"><span>새로 추가된<br>Lot 에<br>관리도 이상?</span></div></div>
+    <div class="cell row-odd row-sep" style="grid-column:8"></div><div class="cell row-odd row-sep" style="grid-column:9"></div><div class="cell row-odd row-sep" style="grid-column:10"></div>
+
+    <div class="lane-name row-even row-sep">공용 폴더<small>사내 서버</small></div>
+    <div class="cell row-even row-sep" style="grid-column:2"></div><div class="cell row-even row-sep" style="grid-column:3"></div><div class="cell row-even row-sep" style="grid-column:4"></div><div class="cell row-even row-sep" style="grid-column:5"></div>
+    <div class="cell row-even row-sep" style="grid-column:6"><div class="box store" id="m5"><span class="badge same">현재와 동일</span><b class="t"><span class="n">5</span>결과 저장</b><ul><li>공정능력_결과기록.csv</li><li>그래프 PNG</li><li>SPC\조성.xlsx</li></ul></div></div>
+    <div class="cell row-even row-sep" style="grid-column:7"><div class="end" id="e2">이상 없음<br>메일 없음</div></div>
+    <div class="cell row-even row-sep" style="grid-column:8"></div><div class="cell row-even row-sep" style="grid-column:9"></div><div class="cell row-even row-sep" style="grid-column:10"></div>
+
+    <div class="lane-name row-odd row-sep">SharePoint<small>groupware › 문서 › 관리도알림</small></div>
+    <div class="cell row-odd row-sep" style="grid-column:2"></div><div class="cell row-odd row-sep" style="grid-column:3"></div><div class="cell row-odd row-sep" style="grid-column:4"></div><div class="cell row-odd row-sep" style="grid-column:5"></div><div class="cell row-odd row-sep" style="grid-column:6"></div><div class="cell row-odd row-sep" style="grid-column:7"></div>
+    <div class="cell row-odd row-sep" style="grid-column:8"><div class="box store" id="m6"><span class="badge same">현재와 동일</span><b class="t"><span class="n">6</span>이상 내역 기록</b><ul><li>관리도이상_목록.csv</li><li>메일 파일 (.html)</li></ul></div></div>
+    <div class="cell row-odd row-sep" style="grid-column:9"></div><div class="cell row-odd row-sep" style="grid-column:10"></div>
+
+    <div class="lane-name row-even row-sep">Power Automate</div>
+    <div class="cell row-even row-sep" style="grid-column:2"></div><div class="cell row-even row-sep" style="grid-column:3"></div><div class="cell row-even row-sep" style="grid-column:4"></div><div class="cell row-even row-sep" style="grid-column:5"></div><div class="cell row-even row-sep" style="grid-column:6"></div><div class="cell row-even row-sep" style="grid-column:7"></div><div class="cell row-even row-sep" style="grid-column:8"></div>
+    <div class="cell row-even row-sep" style="grid-column:9"><div class="box auto" id="m7"><span class="badge same">현재와 동일</span><b class="t"><span class="n">7</span>자동 메일 발송</b>파일 생성 감지<br>→ Outlook 메일 보내기</div></div>
+    <div class="cell row-even row-sep" style="grid-column:10"></div>
+
+    <div class="lane-name row-odd row-sep">담당자<small>Outlook</small></div>
+    <div class="cell row-odd row-sep" style="grid-column:2"></div><div class="cell row-odd row-sep" style="grid-column:3"></div><div class="cell row-odd row-sep" style="grid-column:4"></div><div class="cell row-odd row-sep" style="grid-column:5"></div><div class="cell row-odd row-sep" style="grid-column:6"></div><div class="cell row-odd row-sep" style="grid-column:7"></div><div class="cell row-odd row-sep" style="grid-column:8"></div><div class="cell row-odd row-sep" style="grid-column:9"></div>
+    <div class="cell row-odd row-sep" style="grid-column:10"><div class="box mail" id="m8"><span class="badge same">현재와 동일</span><b class="t"><span class="n">8</span>경고 메일 수신</b>n번 항목 위반<br>기준 · 의미 · 점검 포인트 · 그래프</div></div>
+
+    <svg class="arrows"></svg>
+  </div>
+
+  <div class="bottom" style="grid-template-columns: 1.4fr 1fr;">
+    <div class="note">
+      <h3>현재 버전 → MES 적용 버전 비교</h3>
+      <table class="cmp">
+        <tr><th>단계</th><th>현재 버전</th><th>MES 적용 버전</th></tr>
+        <tr><td>Raw Data 입력</td><td>엑셀 → HTML 워크시트 붙여넣기</td><td><b>MES 입력</b></td></tr>
+        <tr><td>공정능력 산출 · 차트</td><td>HTML</td><td><b>MES</b></td></tr>
+        <tr><td>MES → 판정 프로그램 연계</td><td>-</td><td><b>신규</b> (방식 협의 필요)</td></tr>
+        <tr><td>관리도 판정 · 결과 저장 · SPC 엑셀</td><td>HTML</td><td>HTML (그대로)</td></tr>
+        <tr><td>이상 기록 · 메일 발송</td><td>SharePoint · Power Automate</td><td>그대로</td></tr>
+      </table>
+    </div>
+    <div class="note">
+      <h3>MES 적용 시 검토 사항</h3>
+      <ul>
+        <li>MES 데이터 연계 방식 (내보내기 파일 위치·형식 또는 DB 조회 권한)</li>
+        <li>MES 공정능력 계산이 Minitab · 현재 프로그램 결과와 같은지 검증</li>
+        <li>판정 실행 시점 (작업자 버튼 / 정해진 시간 자동 실행)</li>
+        <li>판정 · 메일 이후 단계는 변경 없이 그대로 사용</li>
+      </ul>
+      <div class="legend">
+        <span><i style="background:var(--person);border-color:var(--person-b)"></i>사람</span>
+        <span><i style="background:var(--mes);border-color:var(--mes-b)"></i>MES</span>
+        <span><i style="background:var(--prog);border-color:var(--prog-b)"></i>프로그램</span>
+        <span><i style="background:var(--store);border-color:var(--store-b)"></i>저장소</span>
+        <span><i style="background:var(--auto);border-color:var(--auto-b)"></i>자동화</span>
+        <span><i style="background:var(--alert);border-color:var(--alert-b)"></i>메일</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+// 화살표: [출발, 도착, 라벨, 출발면, 도착면]  (면: r 오른쪽, l 왼쪽, t 위, b 아래)
+const LINKS = {
+  now: [['n1','n2','','r','l'], ['n2','n3','','r','l'], ['n3','n4','','r','l'], ['n4','n5','','r','t'],
+        ['n5','d1','','r','l'], ['d1','e1','아니오','b','t'], ['d1','n6','예','r','t'], ['n6','n7','','r','t'], ['n7','n8','','r','t']],
+  mes: [['m1','m2','','r','t'], ['m2','m3','','r','t'], ['m3','m4','','r','l'], ['m4','m5','','r','t'],
+        ['m5','d2','','r','l'], ['d2','e2','아니오','b','t'], ['d2','m6','예','r','t'], ['m6','m7','','r','t'], ['m7','m8','','r','t']]
+};
+function drawArrows() {
+  document.querySelectorAll('section.sheet').forEach(sec => {
+    const flow = sec.querySelector('[data-flow]'), svg = flow.querySelector('svg.arrows');
+    const fr = flow.getBoundingClientRect();
+    const pt = (el, side) => {
+      const r = el.getBoundingClientRect();
+      const x = { l: r.left, r: r.right, t: (r.left + r.right) / 2, b: (r.left + r.right) / 2 }[side] - fr.left;
+      const y = { t: r.top, b: r.bottom, l: (r.top + r.bottom) / 2, r: (r.top + r.bottom) / 2 }[side] - fr.top;
+      return [x, y];
+    };
+    const node = id => { const el = document.getElementById(id); return el.classList.contains('decision') ? el.querySelector('span').parentElement : el; };
+    let html = '<defs><marker id="ah-' + sec.id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>';
+    LINKS[sec.id].forEach(([a, b, label, sa, sb]) => {
+      const ea = node(a), eb = node(b);
+      let [x1, y1] = pt(ea, sa), [x2, y2] = pt(eb, sb);
+      // 마름모는 꼭짓점에서 출발/도착
+      if (ea.classList.contains('decision')) { const r = ea.getBoundingClientRect(); if (sa === 'r') x1 = r.right - fr.left - 6; if (sa === 'b') y1 = r.bottom - fr.top - 6; }
+      if (eb.classList.contains('decision')) { const r = eb.getBoundingClientRect(); if (sb === 'b') y2 = r.bottom - fr.top - 6; if (sb === 'l') x2 = r.left - fr.left + 6; }
+      let d;
+      if (sa === 'r' && sb === 'l') { const mx = (x1 + x2) / 2; d = `M${x1},${y1} H${mx} V${y2} H${x2}`; }
+      else if (sa === 'r' && (sb === 't' || sb === 'b')) d = `M${x1},${y1} H${x2} V${y2}`;
+      else d = `M${x1},${y1} V${y2}`;
+      html += `<path d="${d}" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#ah-${sec.id})"/>`;
+      if (label) {
+        const lx = sa === 'b' ? x1 + 8 : x1 + 14, ly = sa === 'b' ? y1 + 18 : y1 - 7;
+        html += `<text x="${lx}" y="${ly}">${label}</text>`;
+      }
+    });
+    svg.innerHTML = html;
+  });
+}
+window.addEventListener('load', drawArrows);
+window.addEventListener('resize', drawArrows);
+</script>
+</body>
+</html>

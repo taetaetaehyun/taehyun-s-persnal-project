@@ -2826,45 +2826,143 @@ function judgeControlChart(state, newLots) {
     if (rules.length) parts.push(`${c} Rule ${rules.join(',')}`);
   });
   if (uslLots.length) parts.push(`R USL 초과 ${uslLots.length}건`);
-  return { items, others, xLots, rLots, uslLots, summary: parts.join(' / ') };
+  return { state, items, others, xLots, rLots, uslLots, summary: parts.join(' / ') };
+}
+
+// 메일 본문용: Rule 별 의미 / 점검 포인트 (R 관리도는 산포 관점)
+const RULE_LEN = { 1: 1, 2: 9, 3: 6, 4: 14, 5: 3, 6: 5, 7: 15, 8: 8 };
+const RULE_GUIDE = {
+  Xbar: {
+    1: ['해당 Lot 의 측정·기록 오류 여부', '원자재 Lot 변경, 설비 이상, 작업 조건(셋팅) 변경 여부', '해당 Lot 제품 격리 및 재측정 검토'],
+    2: ['평균이 한쪽으로 이동 - 설비 셋팅값·공구 교체·원자재 Lot 변경 시점 확인', '측정기 영점(교정) 상태 확인'],
+    3: ['공구·블레이드 마모, 설비 열화 등 점진적으로 진행되는 원인 확인', '온도·습도 등 환경 조건의 지속적 변화 확인'],
+    4: ['2대 이상의 설비·측정기·작업자를 번갈아 사용했는지 확인', '측정값을 보고 매번 설비를 조정하는 과잉 조정(over-adjust) 여부'],
+    5: ['공정 평균 변화의 초기 신호 - 최근 작업 조건 변경 여부', '해당 구간 원자재·설비 상태 확인'],
+    6: ['평균이 조금씩 한쪽으로 이동 중 - 셋팅값·원자재 Lot 변경 확인', '다음 Lot 들의 추이를 주의 깊게 관찰'],
+    7: ['Lot 간 차이가 너무 작음 - 측정기 분해능, 데이터 입력·반올림 오류 확인', '관리한계를 최근 데이터로 다시 산정할 필요가 있는지 검토', '서로 다른 조건의 데이터가 한 부분군에 섞여 σ 가 크게 잡혔는지 확인'],
+    8: ['두 종류의 공정(설비·라인·원자재·작업자)이 섞여 있을 가능성', '설비·원자재별로 데이터를 나누어(층별) 다시 분석 검토']
+  },
+  R: {
+    1: ['해당 Lot 측정값 중 튀는 값(측정·기록 오류) 확인', 'Lot 내 산포를 키운 원인(설비 불안정, 원자재 편차, 측정 위치) 확인'],
+    2: ['Lot 내 산포 수준이 바뀜 - 설비·측정기·작업자·원자재 변경 시점 확인', '산포가 줄었다면 개선 요인, 늘었다면 악화 요인 파악'],
+    3: ['설비 마모·열화, 측정기 상태 변화로 산포가 점점 커지거나 작아지는지 확인'],
+    4: ['2대 이상의 설비·측정기를 번갈아 사용했는지, 샘플링 방법이 바뀌는지 확인']
+  }
+};
+const R_MEANING = { 1: 'Lot 내 산포(범위) 급증', 2: 'Lot 내 산포 수준 변화', 3: 'Lot 내 산포의 점진적 증가/감소', 4: 'Lot 내 산포의 주기적 변동' };
+
+// 위반한 패턴 구간 (마지막 점 i 기준) 의 타점 표
+function violationRows(state, chart, rule, i) {
+  const isX = chart === 'Xbar';
+  const d = xbarrDecimals(state);
+  const D3s = n => D3[n] * state.sigma;
+  const z = j => isX ? (state.xbars[j] - state.xbb) / (state.sigma / Math.sqrt(state.sizes[j]))
+    : (state.ranges[j] - state.rC[j]) / D3s(state.sizes[j]);
+  const from = Math.max(0, i - RULE_LEN[rule] + 1);
+  const side = Math.sign(z(i));
+  const hit = j => ({
+    1: () => isX ? Math.abs(z(j)) > 3 : z(j) > 3, 2: () => Math.sign(z(j)) === side, 3: () => true, 4: () => true,
+    5: () => side * z(j) > 2, 6: () => side * z(j) > 1, 7: () => Math.abs(z(j)) < 1, 8: () => Math.abs(z(j)) > 1
+  })[rule]();
+  const rows = [];
+  for (let j = from; j <= i; j++) {
+    rows.push({ idx: j,
+      lot: String(state.labels[j]), value: (isX ? state.xbars[j] : state.ranges[j]).toFixed(d),
+      cl: (isX ? state.xbb : state.rC[j]).toFixed(d), ucl: (isX ? state.xU[j] : state.rU[j]).toFixed(d),
+      lcl: isX ? state.xL[j].toFixed(d) : '-', z: (z(j) >= 0 ? '+' : '') + z(j).toFixed(2) + 'σ', hit: hit(j)
+    });
+  }
+  return { from: String(state.labels[from]), to: String(state.labels[i]), rows };
 }
 
 function buildAlert(rec, judge, newLots) {
   const lots = lotRangeText(rec);
+  const st = judge.state;
   const subject = `[관리도 이상] ${rec['제목(조성)']} ${lots} - ${judge.summary} (${rec['기록ID'].slice(0, 15)})`
-    .replace(/[\\/:*?"<>|]/g, '_');
+    .replace(/[\\/:*?"<>|]/g, '_').slice(0, 150);
+  const meaning = x => x.chart === 'R' ? R_MEANING[x.rule] : CC_RULES[x.rule][1];
+  const criteria = x => x.chart === 'R' && x.rule === 1 ? '1개 점이 UCL 외측 (R 관리도는 UCL 만 사용)' : CC_RULES[x.rule][0];
   const row = {
     '기록ID': rec['기록ID'], '저장일시': rec['저장일시'], '작성자': rec['작성자'], '제목(조성)': rec['제목(조성)'],
     'Lot범위': lots, '이번에 추가된 Lot': newLots.join(', '), 'N': rec['N'], 'Cpk': rec['Cpk'], 'Ppk': rec['Ppk'],
     'Xbar UCL': rec['Xbar UCL'], 'Xbar CL': rec['Xbar CL'], 'Xbar LCL': rec['Xbar LCL'],
     'R UCL': rec['R UCL'], 'R CL': rec['R CL'], 'R USL': rec['R USL'],
     'Xbar 이상 Lot': judge.xLots.join(', '), 'R 이상 Lot': judge.rLots.join(', '), 'R USL 초과 Lot': judge.uslLots.join(', '),
-    '판정': judge.summary, '판정 상세': judge.items.map(x => `${x.chart} Rule ${x.rule}: ${x.lots.join(', ')}`).join(' / '), 'SPC파일': rec['SPC파일'], '그래프(XbarR)': rec['그래프(XbarR)'], '메일파일': `${ALERT_MAIL_DIR}/${subject}.html`
+    '판정': judge.summary,
+    '판정 상세': judge.items.map(x => `${x.chart} Rule ${x.rule}(${meaning(x)}): ${x.lots.join(', ')}`).join(' / '),
+    'SPC파일': rec['SPC파일'], '그래프(XbarR)': rec['그래프(XbarR)'], '메일파일': `${ALERT_MAIL_DIR}/${subject}.html`
   };
   const win = p => SHARE_PATH + '\\' + p.replace(/\//g, '\\').replace(/#.*$/, '');
-  const mark = (lot, list) => list.includes(lot) ? `<b style="color:#c0392b">${xmlEsc(lot)}</b>` : xmlEsc(lot);
-  const lotList = list => list.length ? list.map(l => mark(l, newLots)).join(', ') : '-';
-  const tr = (k, v) => `<tr><th style="text-align:left;background:#f3f4f6;padding:4px 10px;border:1px solid #d1d5db;white-space:nowrap">${k}</th>` +
-    `<td style="padding:4px 10px;border:1px solid #d1d5db">${v}</td></tr>`;
+  const cell = 'padding:4px 10px;border:1px solid #d1d5db';
+  const head = `text-align:left;background:#f3f4f6;${cell};white-space:nowrap`;
+  const tr = (k, v) => `<tr><th style="${head}">${k}</th><td style="${cell}">${v}</td></tr>`;
+  const red = t => `<b style="color:#c0392b">${t}</b>`;
+
+  // 요약 (Rule 별 한 줄)
+  const summaryList = judge.items.map(x => `<li>${red(`${x.chart} 관리도 Rule ${x.rule}`)} - ${xmlEsc(criteria(x))}` +
+    ` → <b>${xmlEsc(meaning(x))}</b> (Lot ${xmlEsc(x.lots.join(', '))})</li>`).join('') +
+    (judge.uslLots.length ? `<li>${red('R 관리도 USL 초과')} - Lot 내 범위가 규격(USL ${xmlEsc(rec['R USL'])})을 넘음 (Lot ${xmlEsc(judge.uslLots.join(', '))})</li>` : '');
+
+  // Rule 별 상세: 판정 기준, 의미, 점검 포인트, 위반 구간 타점 표
+  // 같은 Rule 이 여러 Lot 에서 나면 위반 구간을 합쳐 한 덩어리로
+  const details = judge.items.map(x => {
+    const byIdx = new Map();
+    x.lots.forEach(lot => violationRows(st, x.chart, x.rule, st.labels.map(String).indexOf(lot)).rows.forEach(r => {
+      const prev = byIdx.get(r.idx);
+      byIdx.set(r.idx, prev ? { ...prev, hit: prev.hit || r.hit } : r);
+    }));
+    const rows = [...byIdx.values()].sort((a, b) => a.idx - b.idx);
+    const v = { rows, from: rows[0].lot, to: rows[rows.length - 1].lot };
+    const isX = x.chart === 'Xbar';
+    const th = t => `<th style="${head}">${t}</th>`;
+    const table = `<table style="border-collapse:collapse;margin:6px 0">` +
+      `<tr>${th('Lot')}${th(isX ? 'Xbar(평균)' : 'R(범위)')}${th('CL')}${th('UCL')}${isX ? th('LCL') : ''}${th('중심선 대비')}</tr>` +
+      v.rows.map(r => {
+        const sty = r.hit ? 'color:#c0392b;font-weight:bold;' : '';
+        const td = t => `<td style="${cell};${sty}text-align:right">${xmlEsc(t)}</td>`;
+        return `<tr><td style="${cell};${sty}">${xmlEsc(r.lot)}${newLots.includes(r.lot) ? ' (신규)' : ''}</td>` +
+          td(r.value) + td(r.cl) + td(r.ucl) + (isX ? td(r.lcl) : '') + td(r.z) + `</tr>`;
+      }).join('') + `</table>`;
+    return `<div style="border:1px solid #f3c2c2;border-left:5px solid #c0392b;padding:8px 12px;margin:12px 0;background:#fffafa">` +
+      `<div style="font-size:14px">${red(`${x.chart} 관리도 · Rule ${x.rule}`)} &nbsp;(Lot ${xmlEsc(x.lots.join(', '))})</div>` +
+      `<table style="border-collapse:collapse;margin:6px 0">` +
+      tr('판정 기준', xmlEsc(criteria(x))) + tr('의미', red(xmlEsc(meaning(x)))) +
+      tr('위반 구간', xmlEsc(v.from === v.to ? v.to : rows.length === 1 + rows[rows.length - 1].idx - rows[0].idx
+        ? `${v.from} ~ ${v.to} (${v.rows.length}개 점)` : `${rows.length}개 점 (${v.from} ~ ${v.to} 중)`)) +
+      tr('점검 포인트', '<ul style="margin:0;padding-left:18px">' + RULE_GUIDE[x.chart][x.rule].map(g => `<li>${xmlEsc(g)}</li>`).join('') + '</ul>') +
+      `</table>` +
+      `<div style="color:#6b7280;font-size:12px">위반 구간 타점 (빨간 글씨 = 판정 조건에 해당하는 점, 중심선 대비 = 중심선에서 몇 σ 떨어졌는지)</div>` +
+      table + `</div>`;
+  }).join('') +
+    (judge.uslLots.length ? `<div style="border:1px solid #f3c2c2;border-left:5px solid #e67e22;padding:8px 12px;margin:12px 0;background:#fffaf5">` +
+      `<div style="font-size:14px">${red('R 관리도 · USL 초과')}</div><table style="border-collapse:collapse;margin:6px 0">` +
+      tr('판정 기준', xmlEsc(`Lot 내 범위(R)가 R 관리도 USL(${rec['R USL']})을 초과`)) + tr('의미', red('Lot 내 산포가 규격을 벗어남')) +
+      tr('해당 Lot', xmlEsc(judge.uslLots.map(l => `${l} (R=${st.ranges[st.labels.map(String).indexOf(l)].toFixed(xbarrDecimals(st))})`).join(', '))) +
+      tr('점검 포인트', '<ul style="margin:0;padding-left:18px"><li>해당 Lot 의 최대·최소 측정값과 측정 위치 확인</li><li>설비 상태, 원자재 편차 확인 및 제품 처리 검토</li></ul>') +
+      `</table></div>` : '');
+
   const body = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${xmlEsc(subject)}</title></head>` +
     `<body style="font-family:'Malgun Gothic',sans-serif;font-size:13px">` +
-    `<p><b style="color:#c0392b">새로 추가된 Lot 에서 Xbar-R 관리도 이상이 감지되었습니다.</b><br>${xmlEsc(judge.summary)}</p>` +
+    `<p style="font-size:15px">${red('새로 추가된 Lot 에서 Xbar-R 관리도 이상이 감지되었습니다.')}</p>` +
+    `<ul style="margin:4px 0 12px;padding-left:20px">${summaryList}</ul>` +
     `<table style="border-collapse:collapse">` +
     tr('제목(조성)', xmlEsc(rec['제목(조성)'])) + tr('Lot', xmlEsc(lots)) +
     tr('이번에 추가된 Lot', xmlEsc(newLots.join(', ') || '-')) +
+    tr('고객 / 품명', xmlEsc(`${rec['고객명'] || '-'} / ${rec['품명'] || '-'}`)) +
     tr('공정 / 항목', xmlEsc(`${rec['공정명'] || '-'} / ${rec['항목'] || '-'}`)) +
     tr('저장일시 / 작성자', xmlEsc(`${rec['저장일시']} / ${rec['작성자']}`)) +
+    tr('규격 LSL / Target / USL', xmlEsc(`${rec['LSL']} / ${rec['Target']} / ${rec['USL']}`)) +
     tr('N / Cpk / Ppk', xmlEsc(`${rec['N']} / ${rec['Cpk']} / ${rec['Ppk']}`)) +
     tr('Xbar UCL / CL / LCL', xmlEsc(`${rec['Xbar UCL']} / ${rec['Xbar CL']} / ${rec['Xbar LCL']}`)) +
     tr('R UCL / CL' + (rec['R USL'] ? ' / USL' : ''), xmlEsc(`${rec['R UCL']} / ${rec['R CL']}` + (rec['R USL'] ? ` / ${rec['R USL']}` : ''))) +
-    judge.items.map(x => tr(`${x.chart} Rule ${x.rule}`, xmlEsc(`${CC_RULES[x.rule][0]} (${CC_RULES[x.rule][1]})`) + '<br>Lot: ' + lotList(x.lots))).join('') +
-    (judge.uslLots.length ? tr('R USL 초과 Lot', lotList(judge.uslLots)) : '') +
-    (judge.others.length ? tr('(참고) 기존 Lot 이상', xmlEsc(judge.others.map(x => `${x.chart} Rule ${x.rule}: ${x.lots.join(', ')}`).join(' / ')) +
-      '<br><span style="color:#6b7280">이전 저장 때 이미 알림 대상이었던 Lot</span>') : '') +
+    `</table>` + details +
+    (judge.others.length ? `<p style="color:#6b7280">(참고) 기존 Lot 이상: ${xmlEsc(judge.others.map(x => `${x.chart} Rule ${x.rule}: ${x.lots.join(', ')}`).join(' / '))}` +
+      ' - 이전 저장 때 이미 알림 대상이었던 Lot</p>' : '') +
+    `<table style="border-collapse:collapse;margin-top:8px">` +
     (rec['SPC파일'] ? tr('SPC 파일', xmlEsc(win(rec['SPC파일'])) + '<br>시트: ' + xmlEsc(rec['SPC파일'].split('#')[1] || '')) : '') +
     (rec['그래프(XbarR)'] ? tr('Xbar-R 그래프', xmlEsc(win(rec['그래프(XbarR)']))) : '') +
-    `</table><p style="color:#6b7280;font-size:12px">이번 저장에서 새로 추가된 Lot 에서 난 이상만 알림을 보냅니다.<br>` +
-    `공정능력 산출 프로그램이 자동으로 보낸 메일입니다.</p></body></html>`;
+    `</table><p style="color:#6b7280;font-size:12px">판정 기준: Minitab 특수 원인 검정 (Xbar 관리도 Rule 1~8, R 관리도 Rule 1~4). ` +
+    `이번 저장에서 새로 추가된 Lot 에서 난 이상만 알림을 보냅니다.<br>공정능력 산출 프로그램이 자동으로 보낸 메일입니다.</p></body></html>`;
   return { subject, row, body };
 }
 

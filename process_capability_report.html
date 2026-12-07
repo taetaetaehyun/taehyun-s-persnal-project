@@ -273,6 +273,7 @@
   }
   .share-bar button:hover { background: #f0f3f9; border-color: #1d4ed8; color: #1d4ed8; }
   #shareStatus { font-size: 12px; margin-bottom: 10px; }
+  #alertStatus { font-size: 12px; }
   .record-wrap { max-height: 360px; overflow: auto; border: 1px solid #e4e6eb; border-radius: 6px; }
   .record-table { width: 100%; border-collapse: collapse; font-size: 12px; }
   .record-table th {
@@ -551,6 +552,13 @@
       <input type="text" id="recordSearch" placeholder="제목 / Job / 작성자 검색" oninput="renderRecords()" style="flex:1; min-width:180px;">
     </div>
     <div id="shareStatus"></div>
+    <div class="share-bar alert-bar">
+      <button type="button" onclick="connectAlertFolder()">알림 폴더 연결</button>
+      <span id="alertStatus"></span>
+      <button type="button" id="alertRetryBtn" onclick="sendPendingAlert()" style="display:none;">알림 다시 보내기</button>
+    </div>
+    <div class="hint" style="margin:0 0 8px 0;">※ 관리도 이상(Xbar·R 관리한계 이탈, R 관리도 USL 초과)이 있으면 [결과 저장] 때 <b>알림 폴더</b>(SharePoint/OneDrive 동기화 폴더)에
+      관리도이상_목록.csv 한 줄과 메일 본문 파일(메일 폴더)을 만듭니다. Power Automate 가 메일 폴더에 생긴 파일을 담당자에게 Outlook 메일로 보냅니다.</div>
     <div class="record-wrap">
       <table class="record-table">
         <thead><tr><th>저장일시</th><th>제목(조성)</th><th>Job(Lot)</th><th>N</th><th>평균</th><th>Cpk</th><th>Ppk</th><th>작성자</th><th></th></tr></thead>
@@ -2571,6 +2579,7 @@ async function refreshRecords(askUser = true) {
     csvRecords = records;
     renderRecords();
     setShareStatus(`연결된 폴더: ${dirHandle.name}  (기록 ${records.length}건, ${new Date().toLocaleTimeString()} 기준)`);
+    if (askUser && alertDirHandle) await ensureAlertPermission(true);
   } catch (e) {
     setShareStatus('공용 폴더 읽기 실패: ' + e.message, true);
   }
@@ -2623,6 +2632,7 @@ async function saveToCsvOnce() {
   if (!hasFsApi()) { downloadRecordCsv(author); return; }
   if (!dirHandle) { await connectFolder(); if (!dirHandle) return; }
   if (!(await ensurePermission(true))) { alert('공용 폴더 접근이 허용되지 않았습니다.'); return; }
+  if (alertDirHandle && judgeControlChart(lastCharts.xbarr)) await ensureAlertPermission(true);
 
   const now = new Date();
   const pad = v => String(v).padStart(2, '0');
@@ -2679,10 +2689,12 @@ async function saveToCsvOnce() {
       await appendCsvRows(csvHandle, CSV_COLUMNS, [rec]);
     }
     await refreshRecords(false);
+    const oldLots = new Set(replaced.flatMap(recordLots));
+    const alertText = await sendControlAlert(rec, judgeControlChart(lastCharts.xbarr), dataCols.map(c => c.name).filter(l => !oldLots.has(l)));
     alert(`공용 폴더에 저장했습니다.\n제목: ${rec['제목(조성)']}\nLot: ${lotRangeText(rec)}\n\n- ${RESULT_CSV}` +
       (replaced.length ? `\n- 이전 기록 ${replaced.map(lotRangeText).join(', ')} 은(는) 이번 기록으로 대체되어 삭제했습니다.` : '') +
       (histName ? `\n- ${IMG_DIR}\\${histName}` : '') + (xbarrName ? `\n- ${IMG_DIR}\\${xbarrName}` : '') +
-      (spcName ? `\n- ${SPC_DIR}\\${spcName}  → 시트 '${spcSheet}' 추가` : `\n\n※ Lot 이 ${SPC_MAX_LOTS}개를 넘어 SPC 엑셀은 만들지 않았습니다. (SPC 양식 Lot 칸 ${SPC_MAX_LOTS}개)`));
+      (spcName ? `\n- ${SPC_DIR}\\${spcName}  → 시트 '${spcSheet}' 추가` : `\n\n※ Lot 이 ${SPC_MAX_LOTS}개를 넘어 SPC 엑셀은 만들지 않았습니다. (SPC 양식 Lot 칸 ${SPC_MAX_LOTS}개)`) + alertText);
   } catch (e) {
     console.error(e);
     if (/^SPC 파일/.test(e.message)) { alert('저장에 실패했습니다.\n\n' + e.message); return; }
@@ -2704,6 +2716,139 @@ function downloadRecordCsv(author) {
   link.click();
   document.body.removeChild(link);
   alert('이 브라우저는 공용 CSV 직접 저장을 지원하지 않아 결과를 파일로 내려받았습니다.\nChrome 또는 Edge 사용을 권장합니다.');
+}
+
+// ---------- 관리도 이상 알림 (SharePoint/OneDrive 동기화 폴더 → Power Automate → Outlook 메일) ----------
+//  알림 폴더\관리도이상_목록.csv   : 이상 기록 목록 (한 줄씩 추가)
+//  알림 폴더\메일\<제목>.html      : 메일 1통 = 파일 1개. 파일 이름(확장자 제외) = 메일 제목, 내용 = 메일 본문
+const ALERT_CSV = '관리도이상_목록.csv';
+const ALERT_MAIL_DIR = '메일';
+const ALERT_COLUMNS = ['기록ID', '저장일시', '작성자', '제목(조성)', 'Lot범위', '이번에 추가된 Lot', 'N', 'Cpk', 'Ppk',
+  'Xbar UCL', 'Xbar CL', 'Xbar LCL', 'R UCL', 'R CL', 'R USL',
+  'Xbar 이탈수', 'Xbar 이탈 Lot', 'R 이탈수', 'R 이탈 Lot', 'R USL 초과 Lot', '판정', 'SPC파일', '그래프(XbarR)', '메일파일'];
+let alertDirHandle = null;
+let pendingAlert = null;     // 알림 폴더에 쓰지 못한 알림 (다시 보내기용)
+
+// Xbar-R 관리도 판단: 이상이 없으면 null
+function judgeControlChart(state) {
+  if (!state) return null;
+  const pick = flags => state.labels.filter((_, i) => flags[i]).map(String);
+  const xLots = pick(state.xOut), rLots = pick(state.rOut);
+  const uslLots = state.rUsl !== null ? pick(state.ranges.map(r => r > state.rUsl)) : [];
+  if (!xLots.length && !rLots.length && !uslLots.length) return null;
+  const parts = [];
+  if (xLots.length) parts.push(`Xbar 관리한계 이탈 ${xLots.length}건`);
+  if (rLots.length) parts.push(`R 관리한계 이탈 ${rLots.length}건`);
+  if (uslLots.length) parts.push(`R 관리도 USL 초과 ${uslLots.length}건`);
+  return { xLots, rLots, uslLots, summary: parts.join(', ') };
+}
+
+function buildAlert(rec, judge, newLots) {
+  const lots = lotRangeText(rec);
+  const subject = `[관리도 이상] ${rec['제목(조성)']} ${lots} - ${judge.summary} (${rec['기록ID'].slice(0, 15)})`
+    .replace(/[\\/:*?"<>|]/g, '_');
+  const row = {
+    '기록ID': rec['기록ID'], '저장일시': rec['저장일시'], '작성자': rec['작성자'], '제목(조성)': rec['제목(조성)'],
+    'Lot범위': lots, '이번에 추가된 Lot': newLots.join(', '), 'N': rec['N'], 'Cpk': rec['Cpk'], 'Ppk': rec['Ppk'],
+    'Xbar UCL': rec['Xbar UCL'], 'Xbar CL': rec['Xbar CL'], 'Xbar LCL': rec['Xbar LCL'],
+    'R UCL': rec['R UCL'], 'R CL': rec['R CL'], 'R USL': rec['R USL'],
+    'Xbar 이탈수': judge.xLots.length, 'Xbar 이탈 Lot': judge.xLots.join(', '),
+    'R 이탈수': judge.rLots.length, 'R 이탈 Lot': judge.rLots.join(', '), 'R USL 초과 Lot': judge.uslLots.join(', '),
+    '판정': judge.summary, 'SPC파일': rec['SPC파일'], '그래프(XbarR)': rec['그래프(XbarR)'], '메일파일': `${ALERT_MAIL_DIR}/${subject}.html`
+  };
+  const win = p => SHARE_PATH + '\\' + p.replace(/\//g, '\\').replace(/#.*$/, '');
+  const mark = (lot, list) => list.includes(lot) ? `<b style="color:#c0392b">${xmlEsc(lot)}</b>` : xmlEsc(lot);
+  const lotList = list => list.length ? list.map(l => mark(l, newLots)).join(', ') : '-';
+  const tr = (k, v) => `<tr><th style="text-align:left;background:#f3f4f6;padding:4px 10px;border:1px solid #d1d5db;white-space:nowrap">${k}</th>` +
+    `<td style="padding:4px 10px;border:1px solid #d1d5db">${v}</td></tr>`;
+  const body = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${xmlEsc(subject)}</title></head>` +
+    `<body style="font-family:'Malgun Gothic',sans-serif;font-size:13px">` +
+    `<p><b style="color:#c0392b">Xbar-R 관리도 이상이 감지되었습니다.</b><br>${xmlEsc(judge.summary)}</p>` +
+    `<table style="border-collapse:collapse">` +
+    tr('제목(조성)', xmlEsc(rec['제목(조성)'])) + tr('Lot', xmlEsc(lots)) +
+    tr('이번에 추가된 Lot', xmlEsc(newLots.join(', ') || '-')) +
+    tr('공정 / 항목', xmlEsc(`${rec['공정명'] || '-'} / ${rec['항목'] || '-'}`)) +
+    tr('저장일시 / 작성자', xmlEsc(`${rec['저장일시']} / ${rec['작성자']}`)) +
+    tr('N / Cpk / Ppk', xmlEsc(`${rec['N']} / ${rec['Cpk']} / ${rec['Ppk']}`)) +
+    tr('Xbar UCL / CL / LCL', xmlEsc(`${rec['Xbar UCL']} / ${rec['Xbar CL']} / ${rec['Xbar LCL']}`)) +
+    tr('R UCL / CL' + (rec['R USL'] ? ' / USL' : ''), xmlEsc(`${rec['R UCL']} / ${rec['R CL']}` + (rec['R USL'] ? ` / ${rec['R USL']}` : ''))) +
+    tr('Xbar 이탈 Lot', lotList(judge.xLots)) + tr('R 이탈 Lot', lotList(judge.rLots)) +
+    (judge.uslLots.length ? tr('R USL 초과 Lot', lotList(judge.uslLots)) : '') +
+    (rec['SPC파일'] ? tr('SPC 파일', xmlEsc(win(rec['SPC파일'])) + '<br>시트: ' + xmlEsc(rec['SPC파일'].split('#')[1] || '')) : '') +
+    (rec['그래프(XbarR)'] ? tr('Xbar-R 그래프', xmlEsc(win(rec['그래프(XbarR)']))) : '') +
+    `</table><p style="color:#6b7280;font-size:12px">빨간 굵은 글씨 = 이번 저장에서 새로 추가된 Lot<br>` +
+    `공정능력 산출 프로그램이 자동으로 보낸 메일입니다.</p></body></html>`;
+  return { subject, row, body };
+}
+
+async function ensureAlertPermission(askUser) {
+  if (!alertDirHandle) return false;
+  const opts = { mode: 'readwrite' };
+  if (await alertDirHandle.queryPermission(opts) === 'granted') return true;
+  if (!askUser) return false;
+  try { return await alertDirHandle.requestPermission(opts) === 'granted'; } catch (e) { return false; }
+}
+
+async function writeAlert(alertData) {
+  const mailDir = await alertDirHandle.getDirectoryHandle(ALERT_MAIL_DIR, { create: true });
+  const listHandle = await alertDirHandle.getFileHandle(ALERT_CSV, { create: true });
+  await appendCsvRows(listHandle, ALERT_COLUMNS, [alertData.row]);
+  // 메일 파일은 마지막에 (Power Automate 는 이 파일이 생기는 순간 메일을 보냄)
+  await writeBlob(mailDir, alertData.subject + '.html', new Blob([alertData.body], { type: 'text/html' }));
+}
+
+// 저장 직후 호출. 결과 문구를 돌려줌
+async function sendControlAlert(rec, judge, newLots) {
+  if (!judge) return '';
+  const alertData = buildAlert(rec, judge, newLots);
+  if (!alertDirHandle) {
+    pendingAlert = alertData; setAlertStatus();
+    return `\n\n⚠ 관리도 이상: ${judge.summary}\n알림 폴더가 연결되지 않아 메일 알림을 보내지 못했습니다. [알림 폴더 연결] 후 [알림 다시 보내기]를 눌러주세요.`;
+  }
+  try {
+    if (!(await ensureAlertPermission(true))) throw new Error('알림 폴더 접근이 허용되지 않았습니다.');
+    await writeAlert(alertData);
+    pendingAlert = null; setAlertStatus();
+    return `\n\n⚠ 관리도 이상: ${judge.summary}\n→ 알림 폴더(${alertDirHandle.name})에 기록했습니다. 담당자에게 메일이 발송됩니다.`;
+  } catch (e) {
+    pendingAlert = alertData; setAlertStatus();
+    return `\n\n⚠ 관리도 이상: ${judge.summary}\n메일 알림 파일을 쓰지 못했습니다: ${e.message}\n[알림 다시 보내기]를 눌러주세요.`;
+  }
+}
+
+async function sendPendingAlert() {
+  if (!pendingAlert) return;
+  if (!alertDirHandle) { await connectAlertFolder(); if (!alertDirHandle) return; }
+  try {
+    if (!(await ensureAlertPermission(true))) throw new Error('알림 폴더 접근이 허용되지 않았습니다.');
+    await writeAlert(pendingAlert);
+    alert('알림 폴더에 기록했습니다. 담당자에게 메일이 발송됩니다.\n\n' + pendingAlert.subject);
+    pendingAlert = null;
+  } catch (e) {
+    alert('메일 알림 파일을 쓰지 못했습니다.\n' + e.message);
+  }
+  setAlertStatus();
+}
+
+function setAlertStatus() {
+  const el = document.getElementById('alertStatus');
+  if (!el) return;
+  el.innerText = pendingAlert ? `보내지 못한 알림 1건: ${pendingAlert.subject}`
+    : alertDirHandle ? `알림 폴더: ${alertDirHandle.name}` : '알림 폴더 미연결 (관리도 이상 메일 알림 안 됨)';
+  el.style.color = pendingAlert || !alertDirHandle ? '#c0392b' : '#374151';
+  document.getElementById('alertRetryBtn').style.display = pendingAlert ? '' : 'none';
+}
+
+async function connectAlertFolder() {
+  if (!hasFsApi()) { alert('이 브라우저는 폴더 연결을 지원하지 않습니다.\nChrome 또는 Edge 로 HTML 파일을 열어주세요.'); return; }
+  try {
+    const handle = await window.showDirectoryPicker({ id: 'capability-alert-folder', mode: 'readwrite' });
+    alertDirHandle = handle;
+    await idb('put', 'alertDirHandle', handle);
+  } catch (e) {
+    if (e.name !== 'AbortError') alert('알림 폴더 연결 실패: ' + e.message);
+  }
+  setAlertStatus();
 }
 
 // ---------- 기록 관리 (삭제 / 이어서 저장할 때 이전 기록 대체) ----------
@@ -2926,6 +3071,8 @@ function copySharePath() {
     setShareStatus('이 브라우저는 공용 폴더 연결을 지원하지 않습니다. Chrome 또는 Edge 로 열어주세요.', true);
     return;
   }
+  alertDirHandle = await idb('get', 'alertDirHandle');
+  setAlertStatus();
   dirHandle = await idb('get', 'dirHandle');
   if (dirHandle) await refreshRecords(false);
   else setShareStatus('연결된 공용 폴더가 없습니다. [공용 폴더 연결]을 눌러 2026 폴더를 선택해주세요.');

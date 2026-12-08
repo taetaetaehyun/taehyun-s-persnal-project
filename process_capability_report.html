@@ -434,13 +434,11 @@
 
   <div class="mt-dialog">
     <div class="mt-dialog-title">공정 능력 분석 (정규 분포) - 데이터 배열 형식</div>
-    <label class="mt-option"><input type="radio" name="layout" value="single" checked> 단일 열(C)</label>
+    <label class="mt-option"><input type="radio" name="layout" value="size" checked> 부분군 크기(Z) - 체크한 열(Lot)마다 위에서부터 n개씩 끊어 한 부분군</label>
     <div class="mt-sub">
-      <span>열 <select id="singleCol"></select></span>
-      <span>부분군 크기(Z) <input type="text" id="subgroupSize" value="1" style="width:90px;"></span>
-      <span style="color:#6b7280; font-size:12px;">(상수 또는 ID 열 사용 - 예: 1, 5, C2)</span>
+      <span>부분군 크기 <input type="text" id="subgroupSize" value="5" style="width:70px;"> 개씩</span>
+      <span style="color:#6b7280; font-size:12px;">(예: 초/중/종 5개씩 → 5, Lot 20개를 한 부분군 → 20, 개별값 → 1)</span>
     </div>
-    <label class="mt-option"><input type="radio" name="layout" value="cols"> 열(Lot) = 부분군 - SPC 시트 방식 (체크한 열 하나하나가 한 부분군, 예: Lot당 20개 → n=20)</label>
     <label class="mt-option"><input type="radio" name="layout" value="rows"> 부분군 행 위치(B) - 체크한 열들의 같은 행 값이 한 부분군</label>
     <div class="mt-sub"><div id="rowCols"></div></div>
     <div class="mt-row">
@@ -453,18 +451,12 @@
       </span>
       <label class="check" style="display:flex; gap:6px; align-items:center;"><input type="checkbox" id="unbiased" checked> 불편화 상수 사용 (군내, Minitab 기본값)</label>
     </div>
-    <div class="hint" style="margin:8px 0 0 0; color:#6b7280;">※ 부분군 크기 1 = 개별값(이동범위로 군내 표준편차 계산). 엑셀에서 여러 Lot 열을 붙여넣으면 "열(Lot) = 부분군"이 자동 선택됩니다.</div>
+    <div class="hint" style="margin:8px 0 0 0; color:#6b7280;">※ 부분군 크기 1 = 개별값(이동범위로 군내 표준편차 계산). 모든 체크한 열이 비어 있는 행(예: 빈 6번 행)은 건너뜁니다. 한 Lot 이 3개 부분군으로 나뉘면 타점 이름이 Lot-초/중/종, 그 밖에는 Lot-1, Lot-2 … 로 붙습니다.<br>※ Xbar-R 관리도도 이 부분군으로 그립니다. 엑셀에서 열을 붙여넣으면 붙여넣은 열이 자동으로 체크됩니다.</div>
   </div>
 
   <div class="mt-dialog" id="xbarrOptions" style="margin-top:0;">
     <div class="mt-dialog-title">Xbar-R 관리도 설정</div>
     <div class="mt-sub" style="margin-left:0;">
-      <span>부분군 기준
-        <select id="xbarrBasis">
-          <option value="lot">열(Lot)마다 한 부분군 - SPC 시트 방식 (예: Lot당 20개 → n=20)</option>
-          <option value="analysis">위 데이터 배열 형식의 부분군 그대로</option>
-        </select>
-      </span>
       <label class="check" style="display:flex; gap:6px; align-items:center;"><input type="checkbox" id="xbarrSpec"> Xbar 관리도에 규격선(USL/LSL) 표시</label>
       <span>R 관리도 USL (선택) <input type="text" id="xbarrRUsl" placeholder="예: 8" style="width:90px;"></span>
     </div>
@@ -720,17 +712,12 @@ function findColumn(spec) {
   return nameInputs.findIndex(ni => ni.value.trim().toLowerCase() === spec.toLowerCase());
 }
 
-// Minitab 대화상자의 열 목록(단일 열 선택 / 부분군 행 위치 체크) 갱신
+// Minitab 대화상자의 열 목록(체크박스) 갱신
 function refreshColumnPickers() {
-  const sel = document.getElementById('singleCol');
   const box = document.getElementById('rowCols');
-  const prevSingle = sel.value;
   const prevChecked = new Set(Array.from(box.querySelectorAll('input:checked')).map(i => i.value));
   let cols = usedColumns();
   if (cols.length === 0) cols = [0];
-
-  sel.innerHTML = cols.map(c => `<option value="${c}">C${c + 1}  ${escapeHtml(nameInputs[c].value.trim())}</option>`).join('');
-  if (cols.includes(parseInt(prevSingle, 10))) sel.value = prevSingle;
 
   box.innerHTML = cols.map(c => `<label><input type="checkbox" value="${c}" ${prevChecked.has(String(c)) ? 'checked' : ''}>
     C${c + 1}&nbsp;<b>${escapeHtml(nameInputs[c].value.trim())}</b></label>`).join('');
@@ -746,13 +733,17 @@ function currentLayout() {
 }
 
 function updateLayoutUi() {
-  const single = currentLayout() === 'single';
-  document.getElementById('singleCol').disabled = !single;
-  document.getElementById('subgroupSize').disabled = !single;
-  document.querySelectorAll('#rowCols input').forEach(i => { i.disabled = single; });
-  document.getElementById('rowCols').classList.toggle('disabled', single);
+  const bySize = currentLayout() === 'size';
+  document.getElementById('subgroupSize').disabled = !bySize;
   const spec = document.getElementById('subgroupSize').value.trim();
-  document.getElementById('withinMethod').disabled = single && (spec === '' || spec === '1');
+  document.getElementById('withinMethod').disabled = bySize && spec === '1';
+}
+
+// 한 Lot 안 부분군 이름: 3개면 초/중/종, 1개면 Lot 이름 그대로, 그 밖에는 Lot-1, Lot-2 …
+function chunkLabel(name, j, count) {
+  if (count === 1) return name;
+  if (count === 3) return `${name}-${'초중종'[j]}`;
+  return `${name}-${j + 1}`;
 }
 
 // 선택한 데이터 배열 형식으로 분석 입력 구성
@@ -760,21 +751,6 @@ function getAnalysisInput() {
   const layout = currentLayout();
   const equalText = sgs => sgs.every(sg => sg.length === sgs[0].length)
     ? `${sgs.length} × ${sgs[0].length}` : `${sgs.length}개 (크기 다름)`;
-
-  if (layout === 'cols') {
-    const cols = Array.from(document.querySelectorAll('#rowCols input:checked')).map(i => parseInt(i.value, 10));
-    if (cols.length < 2) throw new Error('"열(Lot) = 부분군"은 열을 2개 이상 선택해야 합니다.');
-    const colVals = cols.map(columnNumbers);
-    const groups = cols.map((c, k) => ({ name: columnName(c), data: colVals[k].filter(v => v !== null) }));
-    const subgroups = groups.map(g => g.data).filter(d => d.length);
-    return {
-      layout, groups, subgroups,
-      data: groups.flatMap(g => g.data),
-      raw: cols.map(c => ({ name: columnName(c), values: columnRaw(c) })),
-      layoutText: '열부분군',
-      subgroupText: subgroups.length ? equalText(subgroups) : '-'
-    };
-  }
 
   if (layout === 'rows') {
     const cols = Array.from(document.querySelectorAll('#rowCols input:checked')).map(i => parseInt(i.value, 10));
@@ -789,6 +765,7 @@ function getAnalysisInput() {
     const groups = cols.map((c, k) => ({ name: columnName(c), data: colVals[k].filter(v => v !== null) }));
     return {
       layout, groups, subgroups,
+      subgroupLabels: subgroups.map((_, i) => i + 1), subgroupLots: null,
       data: groups.flatMap(g => g.data),
       raw: cols.map(c => ({ name: columnName(c), values: columnRaw(c) })),
       layoutText: '부분군행위치',
@@ -796,49 +773,45 @@ function getAnalysisInput() {
     };
   }
 
-  const c = parseInt(document.getElementById('singleCol').value, 10);
-  const vals = columnNumbers(c);
-  const data = vals.filter(v => v !== null);
-  const raw = [{ name: columnName(c), values: columnRaw(c) }];
-  const spec = document.getElementById('subgroupSize').value.trim() || '1';
-  let subgroups = null, layoutText, subgroupText;
-
-  if (/^\d+$/.test(spec)) {
-    const k = parseInt(spec, 10);
-    if (k < 1) throw new Error('부분군 크기는 1 이상이어야 합니다.');
-    if (k === 1) {
-      layoutText = '단일열(부분군=1)';
-      subgroupText = '1 (개별값)';
-    } else {
-      subgroups = [];
-      for (let i = 0; i < vals.length; i += k) {
-        const sg = vals.slice(i, i + k).filter(v => v !== null);
-        if (sg.length) subgroups.push(sg);
+  // 부분군 크기(Z): 체크한 열(Lot)마다 위에서부터 k개씩 (한 부분군이 두 Lot 에 걸치지 않음)
+  const cols = Array.from(document.querySelectorAll('#rowCols input:checked')).map(i => parseInt(i.value, 10));
+  if (cols.length < 1) throw new Error('분석할 열을 1개 이상 체크해주세요.');
+  const spec = document.getElementById('subgroupSize').value.trim();
+  if (!/^\d+$/.test(spec) || parseInt(spec, 10) < 1) throw new Error('부분군 크기는 1 이상의 숫자로 입력해주세요. (예: 5)');
+  const k = parseInt(spec, 10);
+  const colVals = cols.map(columnNumbers);
+  const maxLen = Math.max(...colVals.map(v => v.length));
+  // 체크한 열이 모두 비어 있는 행(구분용 빈 행)은 건너뜀
+  const keepRows = [];
+  for (let r = 0; r < maxLen; r++) if (colVals.some(v => v[r] !== null && v[r] !== undefined)) keepRows.push(r);
+  const groups = cols.map((c, idx) => ({ name: columnName(c), data: colVals[idx].filter(v => v !== null) }));
+  let subgroups = null, subgroupLabels = null, subgroupLots = null;
+  if (k > 1) {
+    subgroups = []; subgroupLabels = []; subgroupLots = [];
+    colVals.forEach((vals, idx) => {
+      const seq = keepRows.map(r => (vals[r] === undefined ? null : vals[r]));
+      while (seq.length && seq[seq.length - 1] === null) seq.pop();
+      const chunks = [];
+      for (let i = 0; i < seq.length; i += k) {
+        const sg = seq.slice(i, i + k).filter(v => v !== null);
+        if (sg.length) chunks.push(sg);
       }
-      layoutText = `단일열(부분군=${k})`;
-      subgroupText = equalText(subgroups);
-    }
-  } else {
-    // ID 열: 값이 바뀌는 곳에서 새 부분군 시작 (Minitab과 동일)
-    const idCol = findColumn(spec);
-    if (idCol < 0) throw new Error(`부분군 크기 "${spec}" 에 해당하는 열이 없습니다.\n숫자(예: 3) 또는 열(예: C2, 열 이름)을 입력해주세요.`);
-    if (idCol === c) throw new Error('데이터 열과 ID 열이 같습니다.');
-    const ids = cellInputs.map(row => row[idCol].value.trim());
-    subgroups = [];
-    let prev = null;
-    vals.forEach((v, r) => {
-      if (v === null) return;
-      if (subgroups.length === 0 || ids[r] !== prev) subgroups.push([]);
-      subgroups[subgroups.length - 1].push(v);
-      prev = ids[r];
+      chunks.forEach((sg, j) => {
+        subgroups.push(sg);
+        subgroupLabels.push(chunkLabel(groups[idx].name, j, chunks.length));
+        subgroupLots.push(groups[idx].name);
+      });
     });
-    raw.push({ name: columnName(idCol), values: columnRaw(idCol) });
-    layoutText = '단일열(부분군=ID)';
-    subgroupText = equalText(subgroups);
   }
-
-  return { layout, groups: [{ name: columnName(c), data }], subgroups, data, raw, layoutText, subgroupText };
+  return {
+    layout, groups, subgroups, subgroupLabels, subgroupLots,
+    data: groups.flatMap(g => g.data),
+    raw: cols.map(c => ({ name: columnName(c), values: columnRaw(c) })),
+    layoutText: `부분군크기=${k}`,
+    subgroupText: k === 1 ? '1 (개별값)' : (subgroups.length ? equalText(subgroups) : '-')
+  };
 }
+
 
 // ---------- 키보드 이동 (Enter / ↑ / ↓, 셀 끝에서 ← →) ----------
 // ---------- 범위 선택 (드래그 / Shift+클릭 / Shift+방향키 / 열·행 머리 클릭) ----------
@@ -1047,16 +1020,12 @@ function placeMatrix(rows, r, c0) {
   rows.forEach((rw, i) => rw.forEach((s, k) => { cellInputs[r + i][c0 + k].value = s; }));
 
   refreshColumnPickers();
-  // 여러 열이면 "열(Lot) = 부분군"으로 해당 열 선택 (SPC 시트 방식)
-  if (width >= 2) {
-    document.querySelector('input[name="layout"][value="cols"]').checked = true;
-    document.querySelectorAll('#rowCols input').forEach(i => {
-      const c = parseInt(i.value, 10);
-      i.checked = c >= c0 && c < c0 + width;
-    });
-  } else {
-    document.getElementById('singleCol').value = String(c0);
-  }
+  // 붙여넣은 열을 체크하고 "부분군 크기" 방식으로 (각 열 = Lot)
+  document.querySelector('input[name="layout"][value="size"]').checked = true;
+  document.querySelectorAll('#rowCols input').forEach(i => {
+    const c = parseInt(i.value, 10);
+    i.checked = c >= c0 && c < c0 + width;
+  });
   updateLayoutUi();
   return { count: rows.length, width };
 }
@@ -1112,7 +1081,7 @@ function setupSheet() {
     col.values.split(' ').forEach((v, i) => { cellInputs[i][c].value = v; });
   });
   refreshColumnPickers();
-  document.querySelector('input[name="layout"][value="rows"]').checked = true;
+  document.querySelector('input[name="layout"][value="size"]').checked = true;
   document.querySelectorAll('#rowCols input').forEach(i => { i.checked = parseInt(i.value, 10) < DEFAULT_SHEET.length; });
   updateLayoutUi();
 }
@@ -1560,23 +1529,18 @@ function buildXbarR(subgroups, labels, opts) {
 
 // 분석 입력에서 Xbar-R 계산 (결과, 오류 메시지)
 function computeXbarR(input, lsl, usl) {
-  const basis = document.getElementById('xbarrBasis').value;
   const rUslRaw = document.getElementById('xbarrRUsl').value.trim();
   const opts = {
     lsl, usl, showSpec: document.getElementById('xbarrSpec').checked,
     rUsl: rUslRaw === '' || isNaN(parseFloat(rUslRaw)) ? null : parseFloat(rUslRaw)
   };
-  let sgs, labels;
-  if (basis === 'lot') {
-    sgs = input.groups.map(g => g.data);
-    labels = input.groups.map(g => g.name);
-    if (sgs.length < 2) return { error: '"열(Lot)마다 한 부분군"은 Lot 열이 2개 이상 필요합니다.\n워크시트에 Lot 열들을 붙여넣고 "열(Lot) = 부분군"에서 해당 열을 체크하거나, 부분군 기준을 "위 데이터 배열 형식의 부분군 그대로"로 바꿔주세요.' };
-  } else {
-    if (!input.subgroups) return { error: '부분군 크기 1(개별값)은 Xbar-R 관리도를 그릴 수 없습니다.\n부분군 크기를 2 이상으로 지정하거나 부분군 기준을 "열(Lot)마다 한 부분군"으로 바꿔주세요.' };
-    sgs = input.subgroups;
-    labels = input.layout === 'cols' ? input.groups.map(g => g.name) : sgs.map((_, i) => i + 1);
-  }
-  try { return { state: buildXbarR(sgs, labels, opts) }; } catch (err) { return { error: err.message }; }
+  if (!input.subgroups) return { error: '부분군 크기 1(개별값)은 Xbar-R 관리도를 그릴 수 없습니다.\n부분군 크기를 2 이상으로 지정해주세요.' };
+  if (input.subgroups.length < 2) return { error: 'Xbar-R 관리도는 부분군이 2개 이상 필요합니다.' };
+  try {
+    const state = buildXbarR(input.subgroups, input.subgroupLabels, opts);
+    state.lotOf = input.subgroupLots;   // 타점 → 원래 Lot(열) 이름 (신규 Lot 알림 판단용)
+    return { state };
+  } catch (err) { return { error: err.message }; }
 }
 
 const lastOf = a => a[a.length - 1];
@@ -2836,7 +2800,13 @@ let pendingAlert = null;     // 알림 폴더에 쓰지 못한 알림 (다시 �
 // newLots 를 주면 그 Lot 에서 난 이상만 알림 대상 (이어서 저장할 때 예전 Lot 의 같은 이상으로 메일이 반복되지 않도록)
 function judgeControlChart(state, newLots) {
   if (!state) return null;
-  const isNew = l => !newLots || newLots.includes(l);
+  // 타점 이름(예: 1086Y-초) → Lot(열) 이름. 행 위치 방식처럼 Lot 을 알 수 없으면 신규 Lot 이 있을 때 대상으로 봄
+  const lotMap = new Map(state.labels.map((l, i) => [String(l), state.lotOf ? state.lotOf[i] : null]));
+  const isNew = l => {
+    if (!newLots) return true;
+    const lot = lotMap.has(l) ? lotMap.get(l) : l;
+    return lot === null ? newLots.length > 0 : newLots.includes(lot);
+  };
   const pick = flags => state.labels.filter((_, i) => flags[i]).map(String).filter(isNew);
   const all = controlViolations(state);
   const items = all.map(x => ({ ...x, lots: x.lots.filter(isNew) })).filter(x => x.lots.length);
@@ -3276,18 +3246,16 @@ function loadRecord(index) {
 
   // 데이터 배열 형식 복원
   const layoutText = r['데이터배열'] || '';
-  const rowsLayout = layoutText.startsWith('부분군행위치') || layoutText.startsWith('열부분군');
-  const layoutValue = layoutText.startsWith('열부분군') ? 'cols' : rowsLayout ? 'rows' : 'single';
-  document.querySelector(`input[name="layout"][value="${layoutValue}"]`).checked = true;
-  if (rowsLayout) {
-    document.querySelectorAll('#rowCols input').forEach(i => { i.checked = parseInt(i.value, 10) < cols.length; });
-  } else {
-    document.getElementById('singleCol').value = '0';
+  const rowsLayout = layoutText.startsWith('부분군행위치');
+  document.querySelector(`input[name="layout"][value="${rowsLayout ? 'rows' : 'size'}"]`).checked = true;
+  document.querySelectorAll('#rowCols input').forEach(i => { i.checked = parseInt(i.value, 10) < cols.length; });
+  if (!rowsLayout) {
+    // 부분군크기=k / 예전 기록: 단일열(부분군=k), 열부분군(열 하나 = 부분군)
     let spec = '1';
-    const m = /부분군=(\d+)/.exec(layoutText);
+    const m = /부분군(?:크기)?=(\d+)/.exec(layoutText);
     const legacy = /×\s*(\d+)/.exec(r['부분군(개수x크기)'] || '');
     if (m) spec = m[1];
-    else if (layoutText.indexOf('부분군=ID') >= 0) spec = 'C2';
+    else if (layoutText.startsWith('열부분군')) spec = String(Math.max(1, ...cols.map(col => col.values.filter(v => v !== '*' && v !== '').length)));
     else if (layoutText === '부분군크기지정' && legacy) spec = legacy[1];
     document.getElementById('subgroupSize').value = spec;
   }

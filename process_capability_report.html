@@ -548,7 +548,7 @@
       <button type="button" onclick="refreshRecords()">기록 새로고침</button>
       <label style="font-size:13px; font-weight:600; margin-left:8px;">작성자</label>
       <input type="text" id="author" placeholder="이름" style="width:110px;">
-      <input type="text" id="recordSearch" placeholder="제목 / Job / 작성자 검색" oninput="renderRecords()" style="flex:1; min-width:180px;">
+      <input type="text" id="recordSearch" placeholder="품명 / 공정명 / 항목 / 제목 / Lot / 작성자 검색" oninput="renderRecords()" style="flex:1; min-width:180px;">
     </div>
     <div id="shareStatus"></div>
     <div class="share-bar alert-bar">
@@ -560,8 +560,8 @@
       관리도이상_목록.csv 한 줄과 메일 본문 파일(메일 폴더)을 만듭니다. Power Automate 가 메일 폴더에 생긴 파일을 담당자에게 Outlook 메일로 보냅니다.</div>
     <div class="record-wrap">
       <table class="record-table">
-        <thead><tr><th>저장일시</th><th>제목(조성)</th><th>Job(Lot)</th><th>N</th><th>평균</th><th>Cpk</th><th>Ppk</th><th>작성자</th><th></th></tr></thead>
-        <tbody id="recordBody"><tr><td colspan="9" class="empty">저장된 기록이 없습니다.</td></tr></tbody>
+        <thead><tr><th>저장일시</th><th>품명</th><th>공정명</th><th>항목</th><th>제목(조성)</th><th>Lot</th><th>작성자</th><th></th></tr></thead>
+        <tbody id="recordBody"><tr><td colspan="8" class="empty">저장된 기록이 없습니다.</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -3254,18 +3254,17 @@ function renderRecords() {
   const q = document.getElementById('recordSearch').value.trim().toLowerCase();
   const list = csvRecords
     .map((r, i) => ({ r, i }))
-    .filter(({ r }) => !q || [r['제목(조성)'], r['Job(Lot)'], r['작성자']].join(' ').toLowerCase().includes(q))
+    .filter(({ r }) => !q || [r['품명'], r['공정명'], r['항목'], r['제목(조성)'], r['Job(Lot)'], r['작성자']].join(' ').toLowerCase().includes(q))
     .reverse()
     .slice(0, 200);
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const body = list.map(({ r, i }) => `<tr>
-      <td>${esc(r['저장일시'])}</td><td>${esc(r['제목(조성)'])}</td><td style="white-space:nowrap;">${esc(lotRangeText(r))}</td>
-      <td class="num">${esc(r['N'])}</td><td class="num">${esc(r['평균'])}</td>
-      <td class="num">${esc(r['Cpk'])}</td><td class="num">${esc(r['Ppk'])}</td><td>${esc(r['작성자'])}</td>
+      <td style="white-space:nowrap;">${esc(r['저장일시'])}</td><td>${esc(r['품명'])}</td><td>${esc(r['공정명'])}</td><td>${esc(r['항목'])}</td>
+      <td>${esc(r['제목(조성)'])}</td><td style="white-space:nowrap;">${esc(lotRangeText(r))}</td><td>${esc(r['작성자'])}</td>
       <td style="white-space:nowrap;">${r['원본데이터'] ? `<button type="button" onclick="loadRecord(${i})">불러오기</button>` : ''}
         <button type="button" class="del" onclick="deleteRecord(${i})">삭제</button></td></tr>`).join('');
   document.getElementById('recordBody').innerHTML = body ||
-    `<tr><td colspan="9" class="empty">${csvRecords.length ? '검색 결과가 없습니다.' : '저장된 기록이 없습니다.'}</td></tr>`;
+    `<tr><td colspan="8" class="empty">${csvRecords.length ? '검색 결과가 없습니다.' : '저장된 기록이 없습니다.'}</td></tr>`;
 }
 
 // 기록을 입력칸으로 되돌리고 다시 분석

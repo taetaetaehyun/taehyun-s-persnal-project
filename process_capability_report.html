@@ -359,6 +359,29 @@
     display: none;
   }
 
+  /* 처음 화면 */
+  .home-hero { text-align: center; padding: 56px 0 40px 0; }
+  .home-logo { width: 100%; max-width: 520px; height: auto; display: block; margin: 0 auto 18px auto; }
+  .home-title { font-size: 17px; font-weight: 600; color: #4b5563; margin-bottom: 34px; letter-spacing: 0.3px; }
+  .home-buttons { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
+  .home-btn {
+    min-width: 180px; padding: 14px 26px; font-size: 16px; font-weight: 700; border-radius: 8px; cursor: pointer;
+    background: #ffffff; color: #0067b1; border: 2px solid #0067b1;
+  }
+  .home-btn:hover { background: #eef5fb; }
+  .home-btn.primary { background: #0067b1; color: #ffffff; }
+  .home-btn.primary:hover { background: #00599a; }
+  .home-btn.active { background: #e3eef8; }
+  #homeRecords .share-section { margin-top: 0; }
+  /* 작업 화면 위 막대 */
+  .work-bar { display: flex; align-items: center; gap: 12px; margin: -6px 0 14px 0; padding-bottom: 10px; border-bottom: 1px solid #e9eaee; }
+  .work-bar button {
+    background: #ffffff; border: 1px solid #c9cdd6; border-radius: 6px; padding: 6px 12px;
+    font-size: 13px; font-weight: 600; color: #1f2430; cursor: pointer;
+  }
+  .work-bar button:hover { border-color: #0067b1; color: #0067b1; }
+  #workMode { font-size: 13px; color: #6b7280; }
+
   .chart-wrap {
     background: #ffffff;
     border: 1px solid #000000;
@@ -382,6 +405,54 @@
 <body>
 
 <div class="card">
+<!-- 처음 화면: 로고 + [새 시트 작성] [불러오기] -->
+<div id="homeView">
+  <div class="home-hero">
+    <img class="home-logo" alt="Amphenol Sensors" src="data:image/png;base64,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">
+    <div class="home-title">공정능력 분석 · 관리도 (Process Capability Report)</div>
+    <div class="home-buttons">
+      <button type="button" class="home-btn primary" onclick="startNewSheet()">새 시트 작성</button>
+      <button type="button" class="home-btn" id="homeLoadBtn" onclick="toggleHomeRecords()">불러오기</button>
+    </div>
+  </div>
+  <div id="homeRecords" style="display:none;">
+  <div class="share-section">
+    <h2>공유 기록 (공용 폴더)</h2>
+    <div class="hint" style="margin:0 0 6px 0;">※ [결과 저장]을 누르면 공용 폴더에 결과와 측정 데이터(공정능력_결과기록.csv - 모든 조성이 함께 쓰는 파일 하나), 그래프 PNG(그래프 폴더), 조성별 SPC 엑셀(SPC 폴더)이 함께 저장됩니다. Chrome 또는 Edge 에서 사용하세요.<br>
+      ※ 처음 한 번 [공용 폴더 연결]로 아래 <b>2026 폴더</b>를 선택하면, 다음부터는 [허용]만 누르면 됩니다. 파일이 없으면 자동으로 만들어집니다.</div>
+    <div class="share-path" id="sharePathText"></div>
+    <div class="share-bar">
+      <button type="button" onclick="connectFolder()">공용 폴더 연결</button>
+      <button type="button" onclick="copySharePath()">폴더 경로 복사</button>
+      <button type="button" onclick="refreshRecords()">기록 새로고침</button>
+      <label style="font-size:13px; font-weight:600; margin-left:8px;">작성자</label>
+      <input type="text" id="author" placeholder="이름" style="width:110px;">
+      <input type="text" id="recordSearch" placeholder="품명 / 공정명 / 항목 / 제목 / Lot / 작성자 검색" oninput="renderRecords()" style="flex:1; min-width:180px;">
+    </div>
+    <div id="shareStatus"></div>
+    <div class="share-bar alert-bar">
+      <button type="button" onclick="connectAlertFolder()">알림 폴더 연결</button>
+      <span id="alertStatus"></span>
+      <button type="button" id="alertRetryBtn" onclick="sendPendingAlert()" style="display:none;">알림 다시 보내기</button>
+    </div>
+    <div class="hint" style="margin:0 0 8px 0;">※ 관리도 이상(조성별로 정한 관리도의 판정 기준 위반, R/S 관리도 USL 초과)이 있으면 [결과 저장] 때 <b>알림 폴더</b>(SharePoint/OneDrive 동기화 폴더)에
+      관리도이상_목록.csv 한 줄과 메일 본문 파일(메일 폴더)을 만듭니다. Power Automate 가 메일 폴더에 생긴 파일을 담당자에게 Outlook 메일로 보냅니다.</div>
+    <div class="record-wrap">
+      <table class="record-table">
+        <thead><tr><th>저장일시</th><th>품명</th><th>공정명</th><th>항목</th><th>제목(조성)</th><th>Lot</th><th>작성자</th><th></th></tr></thead>
+        <tbody id="recordBody"><tr><td colspan="8" class="empty">저장된 기록이 없습니다.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  </div>
+</div>
+
+<!-- 작업 화면: 입력 ~ 결과 -->
+<div id="workView" style="display:none;">
+  <div class="work-bar">
+    <button type="button" onclick="goHome()">← 처음 화면</button>
+    <span id="workMode"></span>
+  </div>
   <div class="header"><span class="icon">📊</span> Process Capability Report (공정능력분석)</div>
 
   <div class="field">
@@ -544,35 +615,7 @@
       </div>
     </div>
   </div>
-
-  <div class="share-section">
-    <h2>공유 기록 (공용 폴더)</h2>
-    <div class="hint" style="margin:0 0 6px 0;">※ [결과 저장]을 누르면 공용 폴더에 결과와 측정 데이터(공정능력_결과기록.csv - 모든 조성이 함께 쓰는 파일 하나), 그래프 PNG(그래프 폴더), 조성별 SPC 엑셀(SPC 폴더)이 함께 저장됩니다. Chrome 또는 Edge 에서 사용하세요.<br>
-      ※ 처음 한 번 [공용 폴더 연결]로 아래 <b>2026 폴더</b>를 선택하면, 다음부터는 [허용]만 누르면 됩니다. 파일이 없으면 자동으로 만들어집니다.</div>
-    <div class="share-path" id="sharePathText"></div>
-    <div class="share-bar">
-      <button type="button" onclick="connectFolder()">공용 폴더 연결</button>
-      <button type="button" onclick="copySharePath()">폴더 경로 복사</button>
-      <button type="button" onclick="refreshRecords()">기록 새로고침</button>
-      <label style="font-size:13px; font-weight:600; margin-left:8px;">작성자</label>
-      <input type="text" id="author" placeholder="이름" style="width:110px;">
-      <input type="text" id="recordSearch" placeholder="품명 / 공정명 / 항목 / 제목 / Lot / 작성자 검색" oninput="renderRecords()" style="flex:1; min-width:180px;">
-    </div>
-    <div id="shareStatus"></div>
-    <div class="share-bar alert-bar">
-      <button type="button" onclick="connectAlertFolder()">알림 폴더 연결</button>
-      <span id="alertStatus"></span>
-      <button type="button" id="alertRetryBtn" onclick="sendPendingAlert()" style="display:none;">알림 다시 보내기</button>
-    </div>
-    <div class="hint" style="margin:0 0 8px 0;">※ 관리도 이상(조성별로 정한 관리도의 판정 기준 위반, R/S 관리도 USL 초과)이 있으면 [결과 저장] 때 <b>알림 폴더</b>(SharePoint/OneDrive 동기화 폴더)에
-      관리도이상_목록.csv 한 줄과 메일 본문 파일(메일 폴더)을 만듭니다. Power Automate 가 메일 폴더에 생긴 파일을 담당자에게 Outlook 메일로 보냅니다.</div>
-    <div class="record-wrap">
-      <table class="record-table">
-        <thead><tr><th>저장일시</th><th>품명</th><th>공정명</th><th>항목</th><th>제목(조성)</th><th>Lot</th><th>작성자</th><th></th></tr></thead>
-        <tbody id="recordBody"><tr><td colspan="8" class="empty">저장된 기록이 없습니다.</td></tr></tbody>
-      </table>
-    </div>
-  </div>
+</div>
 </div>
 
 <script>
@@ -2862,8 +2905,12 @@ async function saveToCsv() {
 async function saveToCsvOnce() {
   if (!lastRecord) { alert('먼저 분석을 실행해주세요.'); return; }
   if (!lastRecord['제목(조성)']) { alert('리포트 제목(조성)을 입력해주세요. 공유 기록에서 구분하는 이름으로 사용됩니다.'); return; }
-  const author = document.getElementById('author').value.trim();
-  if (!author) { alert('작성자 이름을 입력해주세요.'); document.getElementById('author').focus(); return; }
+  let author = document.getElementById('author').value.trim();
+  if (!author) {
+    author = (prompt('작성자 이름을 입력해주세요.') || '').trim();
+    if (!author) return;
+    document.getElementById('author').value = author;
+  }
   try { localStorage.setItem('capability-author', author); } catch (e) {}
 
   if (!hasFsApi()) { downloadRecordCsv(author); return; }
@@ -3539,6 +3586,8 @@ function renderRecords() {
 function loadRecord(index) {
   const r = csvRecords[index];
   if (!r || !r['원본데이터']) return;
+  // 작업 화면으로 넘어간 뒤 채움 (그래프는 화면에 보여야 크기를 잡아 그릴 수 있음)
+  openWorkView(`불러온 기록: ${r['제목(조성)']} ${lotRangeText(r)} (${r['저장일시']} ${r['작성자'] || ''})`);
   const setVal = (id, v) => { document.getElementById(id).value = (v === '*' || v === undefined) ? '' : v; };
   setVal('reportTitle', r['제목(조성)']);
   setVal('lsl', r['LSL']); setVal('target', r['Target']); setVal('usl', r['USL']);
@@ -3582,7 +3631,7 @@ function loadRecord(index) {
   updateLayoutUi();
   onChartTypeChange();
   analyzeData();
-  document.getElementById('reportCapture').scrollIntoView({ behavior: 'smooth' });
+  window.scrollTo(0, 0);
 }
 
 function copySharePath() {
@@ -3592,6 +3641,70 @@ function copySharePath() {
   } else {
     prompt('아래 경로를 복사하세요:', SHARE_PATH);
   }
+}
+
+// ---------- 화면 전환 (처음 화면 ↔ 작업 화면) ----------
+//  처음 화면: 로고 + [새 시트 작성] [불러오기]  →  [불러오기]를 누르면 아래에 공유 기록
+//  작업 화면: 입력 ~ 결과.  브라우저 [뒤로] 로도 처음 화면으로 돌아감
+function showView(view) {
+  document.getElementById('homeView').style.display = view === 'home' ? '' : 'none';
+  document.getElementById('workView').style.display = view === 'work' ? '' : 'none';
+  window.scrollTo(0, 0);
+  if (view === 'work') redrawChart();
+}
+
+function openWorkView(modeText) {
+  document.getElementById('workMode').innerText = modeText || '';
+  if (!(history.state && history.state.view === 'work')) {
+    try { history.pushState({ view: 'work' }, ''); } catch (e) {}
+  }
+  showView('work');
+}
+
+function goHome() {
+  if (history.state && history.state.view === 'work') history.back();   // popstate 에서 처음 화면으로
+  else showView('home');
+}
+
+window.addEventListener('popstate', e => showView(e.state && e.state.view === 'work' ? 'work' : 'home'));
+// 새로고침하면 처음 화면부터 (남아 있는 작업 화면 기록 지움)
+try { if (history.state) history.replaceState(null, ''); } catch (e) {}
+
+function toggleHomeRecords(forceOpen) {
+  const box = document.getElementById('homeRecords');
+  const open = forceOpen === true || box.style.display === 'none';
+  box.style.display = open ? '' : 'none';
+  document.getElementById('homeLoadBtn').classList.toggle('active', open);
+  if (open) {
+    if (dirHandle) refreshRecords(true);
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+// [새 시트 작성]: 입력칸·워크시트·결과를 모두 비우고 작업 화면으로
+function startNewSheet() {
+  ['reportTitle', 'lsl', 'target', 'usl', 'binWidth', 'xbarrRUsl', 'subgroupSize'].forEach(id => { document.getElementById(id).value = ''; });
+  SPEC_FIELDS.forEach(([id]) => { document.getElementById(id).value = ''; });
+  document.getElementById('withinMethod').value = 'pooled';
+  document.getElementById('unbiased').checked = true;
+  document.getElementById('chartType').value = 'xbarr';
+  document.getElementById('xbarrSpec').checked = false;
+  document.querySelector('input[name="layout"][value="size"]').checked = true;
+  initSheet();
+  refreshColumnPickers();
+  updateLayoutUi();
+  onChartTypeChange();
+  // 결과 지우기
+  chartState = null; xbarrState = null; lastRecord = null; lastNumbers = null;
+  lastCharts = { hist: null, xbarr: null };
+  document.getElementById('reportCapture').style.display = 'none';
+  document.getElementById('saveToolbar').style.display = 'none';
+  document.getElementById('saveCsvBtn').disabled = true;
+  document.getElementById('chartRecommend').style.display = 'none';
+  document.getElementById('pasteNotice').style.display = 'none';
+  showXbarRNote('');
+  openWorkView('새 시트');
+  document.getElementById('reportTitle').focus();
 }
 
 // 페이지를 열 때: 작성자 이름 복원, 이전에 연결한 CSV 가 있으면 다시 연결

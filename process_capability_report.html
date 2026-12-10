@@ -455,12 +455,26 @@
   </div>
 
   <div class="mt-dialog" id="xbarrOptions" style="margin-top:0;">
-    <div class="mt-dialog-title">Xbar-R 관리도 설정</div>
+    <div class="mt-dialog-title">관리도 설정 (조성별)</div>
     <div class="mt-sub" style="margin-left:0;">
-      <label class="check" style="display:flex; gap:6px; align-items:center;"><input type="checkbox" id="xbarrSpec"> Xbar 관리도에 규격선(USL/LSL) 표시</label>
-      <span>R 관리도 USL (선택) <input type="text" id="xbarrRUsl" placeholder="예: 8" style="width:90px;"></span>
+      <span>관리도 종류
+        <select id="chartType" onchange="onChartTypeChange()">
+          <option value="xbarr">Xbar-R</option>
+          <option value="xbars">Xbar-S (부분군 9개 이상)</option>
+          <option value="imrr">I-MR-R (군간/군내, Lot 간 변동 포함)</option>
+          <option value="imrs">I-MR-S (군간/군내, 부분군 9개 이상)</option>
+        </select>
+      </span>
+      <label class="check" style="display:flex; gap:6px; align-items:center;"><input type="checkbox" id="xbarrSpec" onchange="updateChartSettingStatus()"> 평균 관리도에 규격선(USL/LSL) 표시</label>
+      <span><span id="dispUslLabel">R</span> 관리도 USL (선택) <input type="text" id="xbarrRUsl" placeholder="예: 8" style="width:90px;" oninput="updateChartSettingStatus()"></span>
     </div>
-    <div class="hint" style="margin:8px 0 0 0; color:#6b7280;">※ 관리한계: Xbar = X̿ ± A2·R̄, R = D4·R̄ (한쪽 UCL만, 부분군 크기 n에 맞는 계수 자동 적용, n = 2~25). R 관리도 USL을 넣으면 R 관리도와 결과표에 함께 표시됩니다. 관리한계를 벗어난 점은 빨간 네모로 표시됩니다.</div>
+    <div class="mt-sub" style="margin-left:0; margin-top:8px;">
+      <button type="button" onclick="saveChartSettings()">이 조성 관리도 설정 저장</button>
+      <span id="chartSettingStatus" style="font-size:12px;"></span>
+    </div>
+    <div class="hint" id="chartRecommend" style="margin:6px 0 0 0; display:none;"></div>
+    <div class="hint" style="margin:8px 0 0 0; color:#6b7280;">※ 조성(리포트 제목)마다 관리도 종류 · 부분군 크기 · 산포 관리도 USL · 규격선 표시를 저장해 두면, 제목을 입력하거나 기록을 불러올 때 자동으로 적용됩니다. 설정은 공용 폴더의 관리도설정.csv 에 저장되어 모든 작업자가 같이 씁니다.<br>
+      ※ Xbar-R: Xbar = X̿ ± A2·R̄, R UCL = D4·R̄ (n = 2~25) · Xbar-S: Xbar = X̿ ± A3·S̄, S UCL = B4·S̄ (부분군 9개 이상 권장) · I-MR-R / I-MR-S: 부분군(Lot) 평균을 I 관리도(평균 ± 2.66·M̄R)로, 이웃 평균의 차이를 MR 관리도로, 부분군 안 산포를 R / S 관리도로 봅니다 (Lot 간 변동이 큰 공정). 산포·MR 관리도는 UCL 만 사용합니다.</div>
   </div>
 
   <button class="analyze-btn" onclick="analyzeData()">분석 실행 (Analyze)</button>
@@ -523,16 +537,10 @@
       </div>
 
       <div class="data-box perf-box xbarr-box" id="xbarrBox">
-        <div class="data-box-title">Xbar-R 관리한계</div>
-        <div class="data-row perf-head"><span></span><span>UCL</span><span>CL</span><span>LCL</span></div>
-        <div class="data-row"><span>Xbar 관리도</span><span id="xbUcl">-</span><span id="xbCl">-</span><span id="xbLcl">-</span></div>
-        <div class="data-row"><span>R 관리도</span><span id="rUcl">-</span><span id="rCl">-</span><span>-</span></div>
-        <div class="data-row perf-head"><span></span><span>R 관리도 USL</span><span>n / 부분군 수</span><span>A2 / D4</span></div>
-        <div class="data-row"><span>이상 점 Xbar / R : <b id="xbOut">-</b></span><span id="rUslTxt">-</span><span id="xbN">-</span><span id="xbConst">-</span></div>
+        <div class="data-box-title" id="ccBoxTitle">관리한계</div>
+        <div id="ccRows"></div>
         <div class="judge-row"><b>관리도 판정</b> <span id="xbJudge">-</span></div>
-        <div class="judge-note">※ Minitab 특수 원인 검정 기준. Xbar 관리도 Rule 1~8, R 관리도 Rule 1~4. 그래프의 빨간 네모 위 숫자 = 위반한 Rule 번호 (패턴의 마지막 점에 표시)<br>
-          Rule 1: 1개 점이 UCL/LCL 외측 · 2: 연속 9개 점이 중심선 한쪽 · 3: 연속 6개 점이 계속 증가/감소 · 4: 연속 14개 점이 위아래 교대 ·
-          5: 연속 3개 중 2개가 2σ 밖(같은 쪽) · 6: 연속 5개 중 4개가 1σ 밖(같은 쪽) · 7: 연속 15개 점이 ±1σ 이내 · 8: 연속 8개 점이 ±1σ 밖</div>
+        <div class="judge-note" id="ccNote"></div>
       </div>
     </div>
   </div>
@@ -556,7 +564,7 @@
       <span id="alertStatus"></span>
       <button type="button" id="alertRetryBtn" onclick="sendPendingAlert()" style="display:none;">알림 다시 보내기</button>
     </div>
-    <div class="hint" style="margin:0 0 8px 0;">※ 관리도 이상(Xbar·R 관리한계 이탈, R 관리도 USL 초과)이 있으면 [결과 저장] 때 <b>알림 폴더</b>(SharePoint/OneDrive 동기화 폴더)에
+    <div class="hint" style="margin:0 0 8px 0;">※ 관리도 이상(조성별로 정한 관리도의 판정 기준 위반, R/S 관리도 USL 초과)이 있으면 [결과 저장] 때 <b>알림 폴더</b>(SharePoint/OneDrive 동기화 폴더)에
       관리도이상_목록.csv 한 줄과 메일 본문 파일(메일 폴더)을 만듭니다. Power Automate 가 메일 폴더에 생긴 파일을 담당자에게 Outlook 메일로 보냅니다.</div>
     <div class="record-wrap">
       <table class="record-table">
@@ -1304,6 +1312,7 @@ function analyzeData() {
   document.getElementById('xbarrBox').style.display = xbarrState ? 'block' : 'none';
   if (xbarrState) showXbarRSummary(xbarrState);
   showXbarRNote(xbarrState ? '' : xbarr.error);
+  showChartRecommend(input);
   redrawChart();
 }
 
@@ -1437,7 +1446,7 @@ function showXbarRNote(msg) {
     el.style.cssText = 'grid-column: 1 / -1; color:#6b7280; margin:0;';
     document.getElementById('xbarrWrap').before(el);
   }
-  el.innerText = msg ? '※ Xbar-R 관리도를 그리지 않았습니다: ' + msg.replace(/\n/g, ' ') : '';
+  el.innerText = msg ? '※ 관리도를 그리지 않았습니다: ' + msg.replace(/\n/g, ' ') : '';
   el.style.display = msg ? 'block' : 'none';
 }
 
@@ -1445,14 +1454,11 @@ window.addEventListener('resize', redrawChart);
 setupSheet();
 
 // =====================================================================
-//  Xbar-R 관리도
-//  σ̂ = Σ fᵢ·(Rᵢ/d2(nᵢ)) / Σ fᵢ  (fᵢ = d2²/d3², 부분군 크기가 같으면 R̄/d2)
-//  X̄ 관리한계 = X̿ ± 3σ̂/√n   (= X̿ ± A2·R̄)
-//  R  관리한계 = d2σ̂ + 3d3σ̂ (= D4·R̄, 한쪽 UCL 만),  CL = d2σ̂ (= R̄)
+//  관리도 (Xbar-R / Xbar-S / I-MR-R / I-MR-S, 조성별로 선택)
 // =====================================================================
 // ---------- 관리도 이상 판정 (Minitab 특수 원인 검정 1~8) ----------
 //  z = (타점 - CL) / σ(타점) 로 표준화해 판정 → 부분군 크기가 달라도 같은 기준
-//  Xbar 관리도: Rule 1~8,  R 관리도: Rule 1~4 (Minitab 과 같이 범위 관리도는 1~4 만, Rule 1 은 UCL 초과만)
+//  평균(Xbar·I) 관리도: Rule 1~8,  산포(R·S) 관리도: Rule 1~4 (Rule 1 은 UCL 초과만),  MR 관리도: Rule 1 만 (UCL 초과, Minitab 과 같음)
 //  위반한 패턴의 마지막 점에 Rule 번호를 표시
 const CC_RULES = {
   1: ['1개 점이 UCL 또는 LCL 외측', '명백한 이상 신호'],
@@ -1491,62 +1497,150 @@ function runControlTests(z, rules, upperOnly) {
   return flags;
 }
 
-function buildXbarR(subgroups, labels, opts) {
+// 관리도 종류 (조성별로 정해 둠)
+//  Xbar-R / Xbar-S : 부분군 평균 관리도 + 부분군 안 산포(R 또는 S) 관리도
+//  I-MR-R / I-MR-S : 군간/군내 관리도. 부분군(Lot) 평균을 개별값(I)으로 보고, 이웃 평균의 차이(MR)로 관리한계를 잡음
+//                    → Lot 간 변동을 정상 변동에 포함. 부분군 안 산포는 R 또는 S 관리도
+const CHART_TYPES = {
+  xbarr: { name: 'Xbar-R', loc: 'Xbar', disp: 'R', imr: false },
+  xbars: { name: 'Xbar-S', loc: 'Xbar', disp: 'S', imr: false },
+  imrr: { name: 'I-MR-R', loc: 'I', disp: 'R', imr: true },
+  imrs: { name: 'I-MR-S', loc: 'I', disp: 'S', imr: true }
+};
+const chartTypeKey = name => Object.keys(CHART_TYPES).find(k => CHART_TYPES[k].name === name) || null;
+function currentChartType() {
+  const v = document.getElementById('chartType').value;
+  return CHART_TYPES[v] ? v : 'xbarr';
+}
+const PANEL_TITLES = { Xbar: 'Xbar Chart', I: 'I Chart (부분군 평균)', MR: 'MR Chart (이웃 부분군 평균의 차이)', R: 'R Chart', S: 'S Chart' };
+const PANEL_VALUE_NAMES = { Xbar: 'Xbar(평균)', I: 'I(부분군 평균)', MR: 'MR(평균 차이)', R: 'R(범위)', S: 'S(표준편차)' };
+
+// 값이 비어 있는 점(null, MR 의 첫 점)은 건너뛰고 판정
+function runControlTestsSparse(z, rules, upperOnly) {
+  const idx = [];
+  z.forEach((v, i) => { if (v !== null && isFinite(v)) idx.push(i); });
+  const f = runControlTests(idx.map(i => z[i]), rules, upperOnly);
+  const out = z.map(() => []);
+  idx.forEach((i, k) => { out[i] = f[k]; });
+  return out;
+}
+
+function buildControlChart(subgroups, labels, opts) {
+  const type = CHART_TYPES[opts.type] ? opts.type : 'xbarr';
+  const T = CHART_TYPES[type];
   const sizes = subgroups.map(sg => sg.length);
-  if (subgroups.length < 2) throw new Error('Xbar-R 관리도는 부분군이 2개 이상 필요합니다.');
-  if (sizes.some(n => n < 2)) throw new Error('크기가 1인 부분군이 있습니다. Xbar-R 관리도는 부분군 크기가 2 이상이어야 합니다.');
-  if (sizes.some(n => n > 25)) throw new Error('부분군 크기가 25를 넘습니다. Xbar-R 관리도는 부분군 크기 2~25에서 사용합니다.');
+  if (subgroups.length < 2) throw new Error('관리도는 부분군이 2개 이상 필요합니다.');
+  if (sizes.some(n => n < 2)) throw new Error(`크기가 1인 부분군이 있습니다. ${T.name} 관리도는 부분군 크기가 2 이상이어야 합니다.`);
+  if (T.disp === 'R' && sizes.some(n => n > 25)) throw new Error(`부분군 크기가 25를 넘습니다. R 관리도는 부분군 크기 2~25에서 사용합니다. 관리도 종류를 ${T.imr ? 'I-MR-S' : 'Xbar-S'} 로 바꿔주세요.`);
 
-  const xbars = subgroups.map(avg);
-  const ranges = subgroups.map(sg => Math.max(...sg) - Math.min(...sg));
-  const xbb = sum(subgroups.map(sg => sum(sg))) / sum(sizes);   // 전체 평균 (크기가 같으면 X̄ 들의 평균)
-  const rbar = avg(ranges);
-
-  let num = 0, den = 0;
-  subgroups.forEach((sg, i) => {
-    const n = sizes[i];
-    const f = (D2[n] * D2[n]) / (D3[n] * D3[n]);
-    num += f * ranges[i] / D2[n];
-    den += f;
-  });
-  const sigma = num / den;
-
-  const xU = sizes.map(n => xbb + 3 * sigma / Math.sqrt(n));
-  const xL = sizes.map(n => xbb - 3 * sigma / Math.sqrt(n));
-  const rC = sizes.map(n => D2[n] * sigma);
-  const rU = sizes.map(n => (D2[n] + 3 * D3[n]) * sigma);   // R 관리도는 한쪽(UCL)만 사용
-
+  const means = subgroups.map(avg);
+  const xbb = sum(subgroups.map(sg => sum(sg))) / sum(sizes);   // 전체 평균
   const equal = sizes.every(n => n === sizes[0]);
   const n0 = sizes[0];
-  const consts = equal ? { A2: 3 / (D2[n0] * Math.sqrt(n0)), D4: 1 + 3 * D3[n0] / D2[n0] } : null;
 
-  const xOut = xbars.map((x, i) => x > xU[i] || x < xL[i]);
-  const rOut = ranges.map((r, i) => r > rU[i]);
-  const xFlags = runControlTests(xbars.map((x, i) => (x - xbb) / (sigma / Math.sqrt(sizes[i]))), [1, 2, 3, 4, 5, 6, 7, 8], false);
-  const rFlags = runControlTests(ranges.map((r, i) => (r - rC[i]) / (D3[sizes[i]] * sigma)), [1, 2, 3, 4], true);
+  // 부분군 안 산포 관리도 (R 또는 S) + 군내 σ
+  let sigma, disp;
+  if (T.disp === 'R') {
+    //  σ̂ = Σ fᵢ·(Rᵢ/d2(nᵢ)) / Σ fᵢ  (fᵢ = d2²/d3², 크기가 같으면 R̄/d2),  R: CL = d2σ̂, UCL = (d2 + 3d3)σ̂ (= D4·R̄)
+    const ranges = subgroups.map(sg => Math.max(...sg) - Math.min(...sg));
+    let num = 0, den = 0;
+    sizes.forEach((n, i) => { const f = (D2[n] * D2[n]) / (D3[n] * D3[n]); num += f * ranges[i] / D2[n]; den += f; });
+    sigma = num / den;
+    disp = { key: 'R', values: ranges, cl: sizes.map(n => D2[n] * sigma), ucl: sizes.map(n => (D2[n] + 3 * D3[n]) * sigma),
+      sd: sizes.map(n => D3[n] * sigma) };
+  } else {
+    //  σ̂ = Σ hᵢ·(Sᵢ/c4(nᵢ)) / Σ hᵢ  (hᵢ = c4²/(1-c4²), 크기가 같으면 S̄/c4),  S: CL = c4σ̂, UCL = c4σ̂ + 3σ̂√(1-c4²) (= B4·S̄)
+    const sds = subgroups.map(sampleStd);
+    let num = 0, den = 0;
+    sizes.forEach((n, i) => { const c = c4(n), h = c * c / (1 - c * c); num += h * sds[i] / c; den += h; });
+    sigma = num / den;
+    disp = { key: 'S', values: sds, cl: sizes.map(n => c4(n) * sigma), ucl: sizes.map(n => c4(n) * sigma + 3 * sigma * Math.sqrt(1 - c4(n) * c4(n))),
+      sd: sizes.map(n => sigma * Math.sqrt(1 - c4(n) * c4(n))) };
+  }
+  if (!(sigma > 0)) throw new Error('부분군 안의 값이 모두 같아 관리한계를 계산할 수 없습니다.');
+  Object.assign(disp, { lcl: null, rules: [1, 2, 3, 4], upperOnly: true });   // 산포 관리도는 한쪽(UCL)만
+
+  // 평균 관리도 (Xbar 또는 I) / MR 관리도
+  let loc, mr = null, sigmaI = null, mrbar = null;
+  if (!T.imr) {
+    //  Xbar: X̿ ± 3σ̂/√n
+    loc = { key: 'Xbar', values: means, cl: sizes.map(() => xbb), ucl: sizes.map(n => xbb + 3 * sigma / Math.sqrt(n)),
+      lcl: sizes.map(n => xbb - 3 * sigma / Math.sqrt(n)), sd: sizes.map(n => sigma / Math.sqrt(n)) };
+  } else {
+    //  I (부분군 평균): X̄ ± 3·M̄R/d2(2),  MR: CL = M̄R, UCL = (d2 + 3d3)·σ = 3.267·M̄R
+    const center = avg(means);
+    const mrs = means.map((m, i) => (i === 0 ? null : Math.abs(m - means[i - 1])));
+    mrbar = avg(mrs.slice(1));
+    sigmaI = mrbar / D2[2];
+    if (!(sigmaI > 0)) throw new Error('부분군 평균이 모두 같아 I 관리도의 관리한계를 계산할 수 없습니다.');
+    loc = { key: 'I', values: means, cl: sizes.map(() => center), ucl: sizes.map(() => center + 3 * sigmaI),
+      lcl: sizes.map(() => center - 3 * sigmaI), sd: sizes.map(() => sigmaI) };
+    mr = { key: 'MR', values: mrs, cl: sizes.map(() => mrbar), ucl: sizes.map(() => (D2[2] + 3 * D3[2]) * sigmaI), lcl: null,
+      sd: sizes.map(() => D3[2] * sigmaI), rules: [1], upperOnly: true };
+  }
+  Object.assign(loc, { rules: [1, 2, 3, 4, 5, 6, 7, 8], upperOnly: false });
+
+  const panels = [loc, mr, disp].filter(Boolean);
+  panels.forEach(p => {
+    p.title = PANEL_TITLES[p.key];
+    p.flags = runControlTestsSparse(p.values.map((v, i) => (v === null ? null : (v - p.cl[i]) / p.sd[i])), p.rules, p.upperOnly);
+  });
+
+  // 계수 (부분군 크기가 같을 때만 한 값)
+  let consts = null;
+  if (equal) {
+    const c = c4(n0);
+    const dispConst = T.disp === 'R' ? `D4 ${(1 + 3 * D3[n0] / D2[n0]).toFixed(3)}` : `B4 ${(1 + 3 * Math.sqrt(1 - c * c) / c).toFixed(3)}`;
+    const locConst = T.imr ? `E2 ${(3 / D2[2]).toFixed(3)}` : T.disp === 'R' ? `A2 ${(3 / (D2[n0] * Math.sqrt(n0))).toFixed(3)}` : `A3 ${(3 / (c * Math.sqrt(n0))).toFixed(3)}`;
+    consts = `${locConst} / ${dispConst}`;
+  }
 
   return {
-    kind: 'xbarr', labels, sizes, equal, xbars, ranges, xbb, rbar, sigma, xU, xL, rC, rU, consts,
-    xOut, rOut, xFlags, rFlags, lsl: opts.lsl, usl: opts.usl, showSpec: opts.showSpec, rUsl: opts.rUsl
+    kind: 'xbarr', type, typeName: T.name, labels, sizes, equal, sigma, sigmaI, mrbar, panels, loc, mr, disp, consts,
+    lsl: opts.lsl, usl: opts.usl, showSpec: opts.showSpec, rUsl: opts.rUsl,
+    // SPC 시트·기존 열 이름용 (평균 관리도 = Xbar 칸, 산포 관리도 = R 칸)
+    xbars: means, xbb: loc.cl[0], xU: loc.ucl, xL: loc.lcl, ranges: disp.values, rC: disp.cl, rU: disp.ucl, rbar: avg(disp.values)
   };
 }
 
-// 분석 입력에서 Xbar-R 계산 (결과, 오류 메시지)
+// 분석 입력에서 관리도 계산 (결과, 오류 메시지)
 function computeXbarR(input, lsl, usl) {
   const rUslRaw = document.getElementById('xbarrRUsl').value.trim();
   const opts = {
-    lsl, usl, showSpec: document.getElementById('xbarrSpec').checked,
+    lsl, usl, type: currentChartType(), showSpec: document.getElementById('xbarrSpec').checked,
     rUsl: rUslRaw === '' || isNaN(parseFloat(rUslRaw)) ? null : parseFloat(rUslRaw)
   };
   const xb = input.xbarr;
-  if (!xb) return { error: '부분군 크기 1(개별값)은 Xbar-R 관리도를 그릴 수 없습니다.\n부분군 크기를 2 이상으로 지정해주세요.' };
-  if (xb.subgroups.length < 2) return { error: 'Xbar-R 관리도는 부분군이 2개 이상 필요합니다.' };
+  if (!xb) return { error: '부분군 크기 1(개별값)은 관리도를 그릴 수 없습니다.\n부분군 크기를 2 이상으로 지정해주세요.' };
+  if (xb.subgroups.length < 2) return { error: '관리도는 부분군이 2개 이상 필요합니다.' };
   try {
-    const state = buildXbarR(xb.subgroups, xb.labels, opts);
+    const state = buildControlChart(xb.subgroups, xb.labels, opts);
     state.lotOf = xb.lots;   // 타점 → 원래 Lot(열) 이름 (신규 Lot 알림 판단용)
     state.axisGroups = axisGroupsOf(xb);
     return { state };
   } catch (err) { return { error: err.message }; }
+}
+
+// 관리도 종류 추천 (참고용): 부분군 9개 이상 → S, 부분군 평균의 실제 흔들림이 군내 산포로 기대되는 정도의 2배 이상 → I-MR
+function recommendChartType(input) {
+  const xb = input && input.xbarr;
+  if (!xb || xb.subgroups.length < 3 || xb.subgroups.some(sg => sg.length < 2)) return null;
+  const sizes = xb.subgroups.map(sg => sg.length);
+  const nAvg = avg(sizes);
+  const useS = Math.max(...sizes) >= 9;
+  // 군내 σ: 합동 표준편차
+  let ss = 0, df = 0;
+  xb.subgroups.forEach(sg => { const m = avg(sg); ss += sum(sg.map(v => (v - m) * (v - m))); df += sg.length - 1; });
+  const sw = Math.sqrt(ss / df);
+  const ratio = sw > 0 ? sampleStd(xb.subgroups.map(avg)) / (sw / Math.sqrt(nAvg)) : Infinity;
+  const imr = ratio >= 2;
+  const key = imr ? (useS ? 'imrs' : 'imrr') : (useS ? 'xbars' : 'xbarr');
+  const why = [
+    useS ? `부분군 크기 ${Math.round(nAvg)}개(9개 이상) → S 관리도` : `부분군 크기 ${Math.round(nAvg)}개(8개 이하) → R 관리도`,
+    `부분군 평균의 실제 흔들림이 부분군 안 산포로 기대되는 정도의 ${isFinite(ratio) ? ratio.toFixed(1) : '∞'}배` +
+      (imr ? ' (2배 이상) → Lot 간 변동이 커서 I-MR (군간/군내)' : ' (2배 미만) → Xbar')
+  ];
+  return { key, why };
 }
 
 const lastOf = a => a[a.length - 1];
@@ -1567,17 +1661,22 @@ function xbarrDecimals(s) {
   return Math.max(2, Math.min(6, 1 - Math.floor(Math.log10(Math.max(s.sigma, 1e-12)))));
 }
 
-// Xbar-R 결과를 표시용 문자열로 (요약 상자와 공유 CSV 에 같이 사용)
+const panelOf = (s, key) => s.panels.find(p => p.key === key);
+const flaggedCount = p => p.flags.filter(f => f.length).length;
+
+// 관리도 결과를 표시용 문자열로 (요약 상자와 공유 CSV 에 같이 사용)
 function xbarrTexts(s) {
   if (!s) return null;
   const d = xbarrDecimals(s);
-  const f = v => (v === null || !isFinite(v) ? '*' : v.toFixed(d));
+  const f = v => (v === null || v === undefined || !isFinite(v) ? '*' : v.toFixed(d));
   return {
-    xU: f(lastOf(s.xU)), xC: f(s.xbb), xL: f(lastOf(s.xL)),
-    rU: f(lastOf(s.rU)), rC: s.equal ? f(s.rbar) : f(lastOf(s.rC)), rUsl: f(s.rUsl),
+    type: s.typeName,
+    xU: f(lastOf(s.loc.ucl)), xC: f(lastOf(s.loc.cl)), xL: f(lastOf(s.loc.lcl)),
+    rU: f(lastOf(s.disp.ucl)), rC: f(lastOf(s.disp.cl)), rUsl: f(s.rUsl),
+    mrU: s.mr ? f(lastOf(s.mr.ucl)) : '', mrC: s.mr ? f(lastOf(s.mr.cl)) : '',
     n: s.equal ? `${s.sizes[0]} / ${s.sizes.length}` : `${Math.min(...s.sizes)}~${Math.max(...s.sizes)} / ${s.sizes.length}`,
-    consts: s.consts ? `${s.consts.A2.toFixed(3)} / ${s.consts.D4.toFixed(3)}` : '부분군별 적용',
-    xOut: s.xFlags.filter(f => f.length).length, rOut: s.rFlags.filter(f => f.length).length,
+    consts: s.consts || '부분군별 적용',
+    xOut: flaggedCount(s.loc), rOut: flaggedCount(s.disp), mrOut: s.mr ? flaggedCount(s.mr) : '',
     judge: ruleSummaryText(s)
   };
 }
@@ -1585,10 +1684,10 @@ function xbarrTexts(s) {
 // 판정 결과 [{ chart, rule, lots }]
 function controlViolations(s) {
   const out = [];
-  [['Xbar', s.xFlags], ['R', s.rFlags]].forEach(([chart, flags]) => {
+  s.panels.forEach(p => {
     for (let r = 1; r <= 8; r++) {
-      const lots = s.labels.filter((_, i) => flags[i].includes(r)).map(String);
-      if (lots.length) out.push({ chart, rule: r, lots });
+      const lots = s.labels.filter((_, i) => p.flags[i].includes(r)).map(String);
+      if (lots.length) out.push({ chart: p.key, rule: r, lots });
     }
   });
   return out;
@@ -1600,17 +1699,32 @@ function ruleSummaryText(s) {
   return v.map(x => `${x.chart} Rule ${x.rule}: ${x.lots.join(', ')}`).join(' / ');
 }
 
-function showXbarRSummary(s) {
-  const t = xbarrTexts(s);
-  const setText = (id, text) => { document.getElementById(id).innerText = text; };
-  setText('xbUcl', t.xU); setText('xbCl', t.xC); setText('xbLcl', t.xL);
-  setText('rUcl', t.rU); setText('rCl', t.rC); setText('rUslTxt', t.rUsl);
-  setText('xbN', t.n); setText('xbConst', t.consts); setText('xbOut', `${t.xOut} / ${t.rOut}`);
-  const j = document.getElementById('xbJudge');
-  j.innerText = t.judge; j.style.color = t.judge === '이상 없음' ? '#008a3e' : '#c0392b';
+function rulesNoteText(s) {
+  const parts = s.panels.map(p => `${p.key} 관리도 Rule ${p.rules.length === 1 ? '1' : `1~${p.rules.length}`}${p.upperOnly ? ' (UCL 만)' : ''}`);
+  return `※ Minitab 특수 원인 검정 기준. ${parts.join(', ')}. 그래프의 빨간 네모 위 숫자 = 위반한 Rule 번호 (패턴의 마지막 점에 표시)`;
 }
 
-// Xbar-R 패널 여백 (그림 영역 = 가로 25 : 세로 7)
+function showXbarRSummary(s) {
+  const t = xbarrTexts(s);
+  const d = xbarrDecimals(s);
+  const f = v => (v === null || v === undefined || !isFinite(v) ? '-' : v.toFixed(d));
+  const row = (cells, head) => `<div class="data-row${head ? ' perf-head' : ''}">${cells.map(c => `<span>${c}</span>`).join('')}</div>`;
+  document.getElementById('ccBoxTitle').innerText = `${s.typeName} 관리한계`;
+  document.getElementById('ccRows').innerHTML =
+    row(['', 'UCL', 'CL', 'LCL'], true) +
+    s.panels.map(p => row([`${p.key} 관리도`, f(lastOf(p.ucl)), f(lastOf(p.cl)), p.lcl ? f(lastOf(p.lcl)) : '-'])).join('') +
+    row(['', `${s.disp.key} 관리도 USL`, 'n / 부분군 수', '계수'], true) +
+    row([`이상 점 ${s.panels.map(p => p.key).join(' / ')} : <b>${s.panels.map(flaggedCount).join(' / ')}</b>`,
+      escapeHtml(t.rUsl), escapeHtml(t.n), escapeHtml(t.consts)]);
+  const j = document.getElementById('xbJudge');
+  j.innerText = t.judge; j.style.color = t.judge === '이상 없음' ? '#008a3e' : '#c0392b';
+  document.getElementById('ccNote').innerHTML = escapeHtml(rulesNoteText(s)) + '<br>' +
+    'Rule 1: 1개 점이 UCL/LCL 외측 · 2: 연속 9개 점이 중심선 한쪽 · 3: 연속 6개 점이 계속 증가/감소 · 4: 연속 14개 점이 위아래 교대 · ' +
+    '5: 연속 3개 중 2개가 2σ 밖(같은 쪽) · 6: 연속 5개 중 4개가 1σ 밖(같은 쪽) · 7: 연속 15개 점이 ±1σ 이내 · 8: 연속 8개 점이 ±1σ 밖' +
+    (s.mr ? `<br>I 관리도 관리한계 = 부분군 평균 ± 2.66 × M̄R (이웃 부분군 평균 차이의 평균 ${f(s.mrbar)}) - 평소의 Lot 간 변동을 정상 변동으로 포함` : '');
+}
+
+// 관리도 패널 여백 (그림 영역 = 가로 25 : 세로 7)
 const XBR = { left: 58, right: 128, title: 26, gap: 16, ratio: 7 / 25 };
 
 function xbarrLabelSpace(ctx, s) {
@@ -1625,42 +1739,39 @@ function xbarrPanelHeight(ctx, w, s) {
 }
 
 function xbarrCanvasHeight(ctx, w, s) {
-  return Math.round(xbarrPanelHeight(ctx, w, s) * 2 + XBR.gap);
+  const k = s.panels.length;
+  return Math.round(xbarrPanelHeight(ctx, w, s) * k + XBR.gap * (k - 1));
 }
 
-// Xbar / R 패널 하나씩 그릴 때 쓰는 설정
+// 패널 하나씩 그릴 때 쓰는 설정 { Xbar|I|MR|R|S: {...} }
 function xbarrPanelOpts(s) {
   const d = xbarrDecimals(s);
-  const xLines = [
-    { name: 'UCL(+3σ)', values: s.xU, color: SPEC_COLOR, dash: [6, 4] },
-    { name: 'CL', values: s.xbars.map(() => s.xbb), color: '#008a3e', dash: [] },
-    { name: 'LCL(-3σ)', values: s.xL, color: SPEC_COLOR, dash: [6, 4] }
-  ];
-  if (s.showSpec) {
-    if (s.usl !== null) xLines.push({ name: 'USL', values: s.xbars.map(() => s.usl), color: '#e67e22', dash: [2, 3] });
-    if (s.lsl !== null) xLines.push({ name: 'LSL', values: s.xbars.map(() => s.lsl), color: '#e67e22', dash: [2, 3] });
-  }
-  const rLines = [
-    { name: 'UCL(+3σ)', values: s.rU, color: SPEC_COLOR, dash: [6, 4] },
-    { name: 'CL', values: s.rC, color: '#008a3e', dash: [] }
-  ];
-  if (s.rUsl !== null) rLines.push({ name: 'USL', values: s.ranges.map(() => s.rUsl), color: '#e67e22', dash: [2, 3] });
-  return {
-    Xbar: { title: 'Xbar Chart', values: s.xbars, lines: xLines, out: s.xOut, flags: s.xFlags, fmt: v => v.toFixed(d), floorZero: false },
-    R: { title: 'R Chart', values: s.ranges, lines: rLines, out: s.rOut, flags: s.rFlags, fmt: v => v.toFixed(d), floorZero: true }
-  };
+  const out = {};
+  s.panels.forEach(p => {
+    const lines = [{ name: 'UCL(+3σ)', values: p.ucl, color: SPEC_COLOR, dash: [6, 4] }, { name: 'CL', values: p.cl, color: '#008a3e', dash: [] }];
+    if (p.lcl) lines.push({ name: 'LCL(-3σ)', values: p.lcl, color: SPEC_COLOR, dash: [6, 4] });
+    if (p === s.loc && s.showSpec) {
+      if (s.usl !== null) lines.push({ name: 'USL', values: p.values.map(() => s.usl), color: '#e67e22', dash: [2, 3] });
+      if (s.lsl !== null) lines.push({ name: 'LSL', values: p.values.map(() => s.lsl), color: '#e67e22', dash: [2, 3] });
+    }
+    if (p === s.disp && s.rUsl !== null) lines.push({ name: 'USL', values: p.values.map(() => s.rUsl), color: '#e67e22', dash: [2, 3] });
+    out[p.key] = { title: p.title, values: p.values, lines, flags: p.flags, fmt: v => v.toFixed(d), floorZero: p !== s.loc };
+  });
+  return out;
 }
 
 function renderXbarR(ctx, w, h, s, fitHeight) {
-  const gap = XBR.gap;
-  // fitHeight: 주어진 높이에 두 그래프를 반씩 (PNG 저장용), 아니면 그림 영역 25:7 비율
-  const topH = fitHeight ? Math.round((h - gap) / 2) : xbarrPanelHeight(ctx, w, s);
-  const panels = xbarrPanelOpts(s);
-  drawControlPanel(ctx, { x: 0, y: 0, w, h: topH }, s, panels.Xbar);
-  drawControlPanel(ctx, { x: 0, y: topH + gap, w, h: h - topH - gap }, s, panels.R);
+  const gap = XBR.gap, k = s.panels.length;
+  // fitHeight: 주어진 높이를 패널 수로 나눔 (PNG 저장용), 아니면 그림 영역 25:7 비율
+  const panelH = fitHeight ? Math.round((h - gap * (k - 1)) / k) : xbarrPanelHeight(ctx, w, s);
+  const opts = xbarrPanelOpts(s);
+  s.panels.forEach((p, i) => {
+    const y = i * (panelH + gap);
+    drawControlPanel(ctx, { x: 0, y, w, h: i === k - 1 ? h - y : panelH }, s, opts[p.key]);
+  });
 }
 
-// 메일용: 관리도 하나(Xbar 또는 R)만, 위반 구간들([[시작, 끝] 인덱스, …])을 옅은 빨간색으로 칠한 PNG data URL
+// 메일용: 관리도 하나만, 위반 구간들([[시작, 끝] 인덱스, …])을 옅은 빨간색으로 칠한 PNG data URL
 function controlPanelDataUrl(s, chart, ranges) {
   const cssW = 600, cssH = 270, scale = 2;
   const canvas = document.createElement('canvas');
@@ -1676,7 +1787,7 @@ function controlPanelDataUrl(s, chart, ranges) {
 
 function drawControlPanel(ctx, box, s, o) {
   const k = o.values.length;
-  const all = o.values.concat(...o.lines.map(l => l.values));
+  const all = o.values.concat(...o.lines.map(l => l.values)).filter(v => v !== null && isFinite(v));
   let lo = Math.min(...all), hi = Math.max(...all);
   const padV = (hi - lo) * 0.08 || 1;
   lo -= padV; hi += padV;
@@ -1769,14 +1880,20 @@ function drawControlPanel(ctx, box, s, o) {
   ctx.strokeStyle = '#1f4e9c';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  o.values.forEach((v, i) => (i === 0 ? ctx.moveTo(px(i), py(v)) : ctx.lineTo(px(i), py(v))));
+  let started = false;   // 값이 없는 점(MR 의 첫 점)은 건너뜀
+  o.values.forEach((v, i) => {
+    if (v === null) { started = false; return; }
+    if (started) ctx.lineTo(px(i), py(v)); else ctx.moveTo(px(i), py(v));
+    started = true;
+  });
   ctx.stroke();
   // 관리도 판정 위반 = 빨간 네모 + 위반한 Rule 번호
-  const flags = o.flags || o.out.map(f => (f ? [1] : []));
+  const flags = o.flags;
   ctx.font = `bold 10px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   o.values.forEach((v, i) => {
+    if (v === null) return;
     const bad = flags[i].length > 0;
     ctx.beginPath();
     ctx.fillStyle = bad ? '#d00000' : '#1f4e9c';
@@ -2287,6 +2404,7 @@ const CSV_COLUMNS = [
   'Cp', 'CPL', 'CPU', 'Cpk', 'Pp', 'PPL', 'PPU', 'Ppk', 'Cpm',
   'PPM관측', 'PPM기대(전체)', 'PPM기대(군내)',
   'Xbar UCL', 'Xbar CL', 'Xbar LCL', 'R UCL', 'R CL', 'R USL', 'Xbar 이탈수', 'R 이탈수', '관리도 판정',
+  '관리도종류', 'MR UCL', 'MR CL', 'MR 이탈수',
   '그래프(히스토그램)', '그래프(XbarR)', 'SPC파일', '원본데이터'
 ];
 // 예전 열 이름으로 만든 CSV 도 그대로 쓰도록 (예전 이름 → 현재 이름)
@@ -2546,6 +2664,8 @@ function rememberRecord(input, xbarrState) {
     'Xbar UCL': xt ? xt.xU : '', 'Xbar CL': xt ? xt.xC : '', 'Xbar LCL': xt ? xt.xL : '',
     'R UCL': xt ? xt.rU : '', 'R CL': xt ? xt.rC : '', 'R USL': xt && xbarrState.rUsl !== null ? xt.rUsl : '',
     'Xbar 이탈수': xt ? xt.xOut : '', 'R 이탈수': xt ? xt.rOut : '', '관리도 판정': xt ? xt.judge : '',
+    // 관리도 종류. I-MR-R/S 일 때 Xbar 칸 = I 관리도, R 칸 = 산포(R 또는 S) 관리도
+    '관리도종류': xt ? xt.type : '', 'MR UCL': xt ? xt.mrU : '', 'MR CL': xt ? xt.mrC : '', 'MR 이탈수': xt ? xt.mrOut : '',
     // 다시 불러오기용 (입력한 값 그대로, 결측은 *): 열이름:값 값 값 | 열이름:값 ...
     ...Object.fromEntries(SPEC_FIELDS.map(([id, name]) => [name, document.getElementById(id).value.trim()])),
     _dataCols: input.raw.slice(0, input.groups.length),
@@ -2694,6 +2814,7 @@ async function refreshRecords(askUser = true) {
     const { records } = await readCsvFile();
     csvRecords = records;
     renderRecords();
+    await loadChartSettings();
     setShareStatus(`연결된 폴더: ${dirHandle.name}  (기록 ${records.length}건, ${new Date().toLocaleTimeString()} 기준)`);
     if (askUser && alertDirHandle) await ensureAlertPermission(true);
   } catch (e) {
@@ -2755,7 +2876,7 @@ async function saveToCsvOnce() {
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   const id = `${stamp}_${lastRecord['제목(조성)'].replace(/[\\/:*?"<>|\s]+/g, '_')}`;
   const histName = lastCharts.hist ? `${id}_히스토그램.png` : '';
-  const xbarrName = lastCharts.xbarr ? `${id}_XbarR.png` : '';
+  const xbarrName = lastCharts.xbarr ? `${id}_${lastCharts.xbarr.typeName}.png` : '';
   const dataCols = lastRecord._dataCols;
   const spcName = dataCols.length <= SPC_MAX_LOTS ? spcFileName(lastRecord['제목(조성)']) : '';
   const rec = Object.assign({}, lastRecord, {
@@ -2840,13 +2961,13 @@ function downloadRecordCsv(author) {
 //  알림 폴더\메일\<제목>.html      : 메일 1통 = 파일 1개. 파일 이름(확장자 제외) = 메일 제목, 내용 = 메일 본문
 const ALERT_CSV = '관리도이상_목록.csv';
 const ALERT_MAIL_DIR = '메일';
-const ALERT_COLUMNS = ['기록ID', '저장일시', '작성자', '제목(조성)', 'Lot범위', '이번에 추가된 Lot', 'N', 'Cpk', 'Ppk',
-  'Xbar UCL', 'Xbar CL', 'Xbar LCL', 'R UCL', 'R CL', 'R USL',
-  'Xbar 이상 Lot', 'R 이상 Lot', 'R USL 초과 Lot', '판정', '판정 상세', 'SPC파일', '그래프(XbarR)', '메일파일'];
+const ALERT_COLUMNS = ['기록ID', '저장일시', '작성자', '제목(조성)', 'Lot범위', '이번에 추가된 Lot', '관리도종류', 'N', 'Cpk', 'Ppk',
+  'Xbar UCL', 'Xbar CL', 'Xbar LCL', 'R UCL', 'R CL', 'R USL', 'MR UCL', 'MR CL',
+  'Xbar 이상 Lot', 'R 이상 Lot', 'MR 이상 Lot', 'R USL 초과 Lot', '판정', '판정 상세', 'SPC파일', '그래프(XbarR)', '메일파일'];
 let alertDirHandle = null;
 let pendingAlert = null;     // 알림 폴더에 쓰지 못한 알림 (다시 보내기용)
 
-// Xbar-R 관리도 판단: 이상이 없으면 null
+// 관리도 판단: 이상이 없으면 null
 // newLots 를 주면 그 Lot 에서 난 이상만 알림 대상 (이어서 저장할 때 예전 Lot 의 같은 이상으로 메일이 반복되지 않도록)
 function judgeControlChart(state, newLots) {
   if (!state) return null;
@@ -2861,22 +2982,25 @@ function judgeControlChart(state, newLots) {
   const all = controlViolations(state);
   const items = all.map(x => ({ ...x, lots: x.lots.filter(isNew) })).filter(x => x.lots.length);
   const others = newLots ? all.map(x => ({ ...x, lots: x.lots.filter(l => !isNew(l)) })).filter(x => x.lots.length) : [];
-  const xLots = pick(state.xFlags.map(f => f.length > 0)), rLots = pick(state.rFlags.map(f => f.length > 0));
-  const uslLots = state.rUsl !== null ? pick(state.ranges.map(r => r > state.rUsl)) : [];
+  const flagged = p => pick(p.flags.map(f => f.length > 0));
+  const xLots = flagged(state.loc), rLots = flagged(state.disp), mrLots = state.mr ? flagged(state.mr) : [];
+  const uslLots = state.rUsl !== null ? pick(state.disp.values.map(v => v > state.rUsl)) : [];
   if (!items.length && !uslLots.length) return null;
-  // 위반 항목 번호 (Xbar·R 합쳐서): 예) 1/3/8번 항목 위반
+  // 위반 항목 번호 (관리도 모두 합쳐서): 예) 1/3/8번 항목 위반
+  const dk = state.disp.key;
   const nums = [...new Set(items.map(x => x.rule))].sort((a, b) => a - b);
   const head = [];
   if (nums.length) head.push(`${nums.join('/')}번 항목 위반`);
-  if (uslLots.length) head.push('R USL 초과');
+  if (uslLots.length) head.push(`${dk} USL 초과`);
   const parts = [];
-  ['Xbar', 'R'].forEach(c => {
+  const order = state.panels.map(p => p.key);
+  order.forEach(c => {
     const rules = items.filter(x => x.chart === c).map(x => x.rule);
     if (rules.length) parts.push(`${c} ${rules.join('/')}`);
   });
-  if (uslLots.length) parts.push(`R USL 초과 ${uslLots.length}건`);
-  items.sort((a, b) => a.rule - b.rule || (a.chart === 'Xbar' ? -1 : 1));
-  return { state, items, others, xLots, rLots, uslLots, nums, summary: head.join(' + '), detail: parts.join(', ') };
+  if (uslLots.length) parts.push(`${dk} USL 초과 ${uslLots.length}건`);
+  items.sort((a, b) => a.rule - b.rule || order.indexOf(a.chart) - order.indexOf(b.chart));
+  return { state, items, others, xLots, rLots, mrLots, uslLots, nums, summary: head.join(' + '), detail: parts.join(', ') };
 }
 
 // 메일 본문용: Rule 별 의미 / 점검 포인트 (R 관리도는 산포 관점)
@@ -2907,29 +3031,41 @@ const RULE_GUIDE = {
     2: ['Lot 내 산포 수준이 바뀜 - 설비·측정기·작업자·원자재 변경 시점 확인', '산포가 줄었다면 개선 요인, 늘었다면 악화 요인 파악'],
     3: ['설비 마모·열화, 측정기 상태 변화로 산포가 점점 커지거나 작아지는지 확인'],
     4: ['2대 이상의 설비·측정기를 번갈아 사용했는지, 샘플링 방법이 바뀌는지 확인']
+  },
+  MR: {
+    1: ['이웃한 부분군(Lot) 사이에 평균이 평소보다 크게 바뀜 - 원자재 Lot 변경, 셋업·공구 교체, 설비 조건 변경 시점 확인', '해당 Lot 과 직전 Lot 의 측정 조건(측정기, 작업자) 비교']
   }
 };
+// I 관리도(부분군 평균)는 Xbar 와 같은 관점, S 관리도는 R 과 같은 관점 (평소의 Lot 간 변동은 정상으로 보고 그보다 큰 이동만 판정)
+RULE_GUIDE.I = RULE_GUIDE.Xbar;
+RULE_GUIDE.S = RULE_GUIDE.R;
 const R_MEANING = { 1: 'Lot 내 산포(범위) 급증', 2: 'Lot 내 산포 수준 변화', 3: 'Lot 내 산포의 점진적 증가/감소', 4: 'Lot 내 산포의 주기적 변동' };
+const MR_MEANING = { 1: '이웃 부분군 사이 평균의 급변 (평소 Lot 간 변동보다 큼)' };
+const ruleMeaning = x => (x.chart === 'R' || x.chart === 'S') ? R_MEANING[x.rule] : x.chart === 'MR' ? MR_MEANING[x.rule] : CC_RULES[x.rule][1];
+function ruleCriteria(state, x) {
+  const p = panelOf(state, x.chart);
+  return p && p.upperOnly && x.rule === 1 ? `1개 점이 UCL 외측 (${x.chart} 관리도는 UCL 만 사용)` : CC_RULES[x.rule][0];
+}
 
 // 위반한 패턴 구간 (마지막 점 i 기준) 의 타점 표
 function violationRows(state, chart, rule, i) {
-  const isX = chart === 'Xbar';
+  const p = panelOf(state, chart);
   const d = xbarrDecimals(state);
-  const D3s = n => D3[n] * state.sigma;
-  const z = j => isX ? (state.xbars[j] - state.xbb) / (state.sigma / Math.sqrt(state.sizes[j]))
-    : (state.ranges[j] - state.rC[j]) / D3s(state.sizes[j]);
-  const from = Math.max(0, i - RULE_LEN[rule] + 1);
+  const z = j => (p.values[j] - p.cl[j]) / p.sd[j];
+  let from = Math.max(0, i - RULE_LEN[rule] + 1);
+  while (from < i && p.values[from] === null) from++;
   const side = Math.sign(z(i));
   const hit = j => ({
-    1: () => isX ? Math.abs(z(j)) > 3 : z(j) > 3, 2: () => Math.sign(z(j)) === side, 3: () => true, 4: () => true,
+    1: () => p.upperOnly ? z(j) > 3 : Math.abs(z(j)) > 3, 2: () => Math.sign(z(j)) === side, 3: () => true, 4: () => true,
     5: () => side * z(j) > 2, 6: () => side * z(j) > 1, 7: () => Math.abs(z(j)) < 1, 8: () => Math.abs(z(j)) > 1
   })[rule]();
   const rows = [];
   for (let j = from; j <= i; j++) {
+    if (p.values[j] === null) continue;
     rows.push({ idx: j,
-      lot: String(state.labels[j]), value: (isX ? state.xbars[j] : state.ranges[j]).toFixed(d),
-      cl: (isX ? state.xbb : state.rC[j]).toFixed(d), ucl: (isX ? state.xU[j] : state.rU[j]).toFixed(d),
-      lcl: isX ? state.xL[j].toFixed(d) : '-', z: (z(j) >= 0 ? '+' : '') + z(j).toFixed(2) + 'σ', hit: hit(j)
+      lot: String(state.labels[j]), value: p.values[j].toFixed(d),
+      cl: p.cl[j].toFixed(d), ucl: p.ucl[j].toFixed(d),
+      lcl: p.lcl ? p.lcl[j].toFixed(d) : '-', z: (z(j) >= 0 ? '+' : '') + z(j).toFixed(2) + 'σ', hit: hit(j)
     });
   }
   return { from: String(state.labels[from]), to: String(state.labels[i]), rows };
@@ -2941,14 +3077,18 @@ function buildAlert(rec, judge, newLots) {
   const subject = `[관리도 이상] ${judge.summary} - ${rec['제목(조성)']} ${lots} (${judge.detail}) ${rec['기록ID'].slice(0, 15)}`
     .replace(/\//g, '／')                       // 파일 이름에 / 를 못 쓰므로 전각 ／ (메일 제목에서는 똑같이 보임)
     .replace(/[\\/:*?"<>|]/g, '_').slice(0, 150);
-  const meaning = x => x.chart === 'R' ? R_MEANING[x.rule] : CC_RULES[x.rule][1];
-  const criteria = x => x.chart === 'R' && x.rule === 1 ? '1개 점이 UCL 외측 (R 관리도는 UCL 만 사용)' : CC_RULES[x.rule][0];
+  const meaning = ruleMeaning;
+  const criteria = x => ruleCriteria(st, x);
+  const dk = st.disp.key;
+  const dd = xbarrDecimals(st);
+  const lim = p => [p.ucl, p.cl, p.lcl].filter(Boolean).map(a => lastOf(a).toFixed(dd)).join(' / ');
   const row = {
     '기록ID': rec['기록ID'], '저장일시': rec['저장일시'], '작성자': rec['작성자'], '제목(조성)': rec['제목(조성)'],
-    'Lot범위': lots, '이번에 추가된 Lot': newLots.join(', '), 'N': rec['N'], 'Cpk': rec['Cpk'], 'Ppk': rec['Ppk'],
+    'Lot범위': lots, '이번에 추가된 Lot': newLots.join(', '), '관리도종류': st.typeName, 'N': rec['N'], 'Cpk': rec['Cpk'], 'Ppk': rec['Ppk'],
     'Xbar UCL': rec['Xbar UCL'], 'Xbar CL': rec['Xbar CL'], 'Xbar LCL': rec['Xbar LCL'],
-    'R UCL': rec['R UCL'], 'R CL': rec['R CL'], 'R USL': rec['R USL'],
-    'Xbar 이상 Lot': judge.xLots.join(', '), 'R 이상 Lot': judge.rLots.join(', '), 'R USL 초과 Lot': judge.uslLots.join(', '),
+    'R UCL': rec['R UCL'], 'R CL': rec['R CL'], 'R USL': rec['R USL'], 'MR UCL': rec['MR UCL'], 'MR CL': rec['MR CL'],
+    'Xbar 이상 Lot': judge.xLots.join(', '), 'R 이상 Lot': judge.rLots.join(', '), 'MR 이상 Lot': judge.mrLots.join(', '),
+    'R USL 초과 Lot': judge.uslLots.join(', '),
     '판정': `${judge.summary} (${judge.detail})`,
     '판정 상세': judge.items.map(x => `${x.chart} Rule ${x.rule}(${meaning(x)}): ${x.lots.join(', ')}`).join(' / '),
     'SPC파일': rec['SPC파일'], '그래프(XbarR)': rec['그래프(XbarR)'], '메일파일': `${ALERT_MAIL_DIR}/${subject}.html`
@@ -2965,7 +3105,7 @@ function buildAlert(rec, judge, newLots) {
     return `<li>${red(`${n}번 항목 위반`)} (Rule ${n}) - ${xmlEsc(CC_RULES[n][0])} → <b>${xmlEsc(its.map(meaning).join(' / '))}</b>` +
       `<br><span style="color:#374151">${its.map(x => `${x.chart} 관리도: Lot ${xmlEsc(x.lots.join(', '))}`).join(' · ')}</span></li>`;
   }).join('') +
-    (judge.uslLots.length ? `<li>${red('R USL 초과')} - Lot 내 범위가 규격(USL ${xmlEsc(rec['R USL'])})을 넘음<br><span style="color:#374151">Lot ${xmlEsc(judge.uslLots.join(', '))}</span></li>` : '');
+    (judge.uslLots.length ? `<li>${red(`${dk} USL 초과`)} - Lot 내 ${dk === 'R' ? '범위' : '표준편차'}가 규격(USL ${xmlEsc(rec['R USL'])})을 넘음<br><span style="color:#374151">Lot ${xmlEsc(judge.uslLots.join(', '))}</span></li>` : '');
 
   // Rule 별 상세: 판정 기준, 의미, 점검 포인트, 위반 구간 타점 표
   // 해당 관리도 그래프 (위반 구간은 옅은 빨간색) - 메일 본문에 바로 보이도록 그림을 본문 안에 넣음
@@ -2981,15 +3121,15 @@ function buildAlert(rec, judge, newLots) {
     }));
     const rows = [...byIdx.values()].sort((a, b) => a.idx - b.idx);
     const v = { rows, from: rows[0].lot, to: rows[rows.length - 1].lot };
-    const isX = x.chart === 'Xbar';
+    const hasL = !!panelOf(st, x.chart).lcl;
     const th = t => `<th style="${head}">${t}</th>`;
     const table = `<table style="border-collapse:collapse;margin:6px 0">` +
-      `<tr>${th('Lot')}${th(isX ? 'Xbar(평균)' : 'R(범위)')}${th('CL')}${th('UCL')}${isX ? th('LCL') : ''}${th('중심선 대비')}</tr>` +
+      `<tr>${th('Lot')}${th(PANEL_VALUE_NAMES[x.chart])}${th('CL')}${th('UCL')}${hasL ? th('LCL') : ''}${th('중심선 대비')}</tr>` +
       v.rows.map(r => {
         const sty = r.hit ? 'color:#c0392b;font-weight:bold;' : '';
         const td = t => `<td style="${cell};${sty}text-align:right">${xmlEsc(t)}</td>`;
         return `<tr><td style="${cell};${sty}">${xmlEsc(r.lot)}${newLots.includes(r.lot) ? ' (신규)' : ''}</td>` +
-          td(r.value) + td(r.cl) + td(r.ucl) + (isX ? td(r.lcl) : '') + td(r.z) + `</tr>`;
+          td(r.value) + td(r.cl) + td(r.ucl) + (hasL ? td(r.lcl) : '') + td(r.z) + `</tr>`;
       }).join('') + `</table>`;
     return `<div style="border:1px solid #f3c2c2;border-left:5px solid #c0392b;padding:8px 12px;margin:12px 0;background:#fffafa">` +
       `<div style="font-size:14px">${red(`${x.rule}번 항목 위반 · ${x.chart} 관리도`)} &nbsp;(Rule ${x.rule}, Lot ${xmlEsc(x.lots.join(', '))})</div>` +
@@ -3008,16 +3148,16 @@ function buildAlert(rec, judge, newLots) {
       }))) + `</td></tr></table></div>`;
   }).join('') +
     (judge.uslLots.length ? `<div style="border:1px solid #f3c2c2;border-left:5px solid #e67e22;padding:8px 12px;margin:12px 0;background:#fffaf5">` +
-      `<div style="font-size:14px">${red('R 관리도 · USL 초과')}</div><table style="border-collapse:collapse;margin:6px 0">` +
-      tr('판정 기준', xmlEsc(`Lot 내 범위(R)가 R 관리도 USL(${rec['R USL']})을 초과`)) + tr('의미', red('Lot 내 산포가 규격을 벗어남')) +
-      tr('해당 Lot', xmlEsc(judge.uslLots.map(l => `${l} (R=${st.ranges[st.labels.map(String).indexOf(l)].toFixed(xbarrDecimals(st))})`).join(', '))) +
+      `<div style="font-size:14px">${red(`${dk} 관리도 · USL 초과`)}</div><table style="border-collapse:collapse;margin:6px 0">` +
+      tr('판정 기준', xmlEsc(`Lot 내 ${dk === 'R' ? '범위(R)' : '표준편차(S)'}가 ${dk} 관리도 USL(${rec['R USL']})을 초과`)) + tr('의미', red('Lot 내 산포가 규격을 벗어남')) +
+      tr('해당 Lot', xmlEsc(judge.uslLots.map(l => `${l} (${dk}=${st.disp.values[st.labels.map(String).indexOf(l)].toFixed(dd)})`).join(', '))) +
       tr('점검 포인트', '<ul style="margin:0;padding-left:18px"><li>해당 Lot 의 최대·최소 측정값과 측정 위치 확인</li><li>설비 상태, 원자재 편차 확인 및 제품 처리 검토</li></ul>') +
-      `</table>` + chartImg('R') + `</div>` : '');
+      `</table>` + chartImg(dk) + `</div>` : '');
 
   const body = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${xmlEsc(subject)}</title></head>` +
     `<body style="font-family:'Malgun Gothic',sans-serif;font-size:13px">` +
     `<p style="font-size:20px;margin:4px 0">${red(xmlEsc(judge.summary))}</p>` +
-    `<p style="margin:0 0 6px">새로 추가된 Lot 에서 Xbar-R 관리도 이상이 감지되었습니다. (${xmlEsc(judge.detail)})</p>` +
+    `<p style="margin:0 0 6px">새로 추가된 Lot 에서 ${xmlEsc(st.typeName)} 관리도 이상이 감지되었습니다. (${xmlEsc(judge.detail)})</p>` +
     `<ul style="margin:4px 0 12px;padding-left:20px">${summaryList}</ul>` +
     `<table style="border-collapse:collapse">` +
     tr('제목(조성)', xmlEsc(rec['제목(조성)'])) + tr('Lot', xmlEsc(lots)) +
@@ -3027,15 +3167,16 @@ function buildAlert(rec, judge, newLots) {
     tr('저장일시 / 작성자', xmlEsc(`${rec['저장일시']} / ${rec['작성자']}`)) +
     tr('규격 LSL / Target / USL', xmlEsc(`${rec['LSL']} / ${rec['Target']} / ${rec['USL']}`)) +
     tr('N / Cpk / Ppk', xmlEsc(`${rec['N']} / ${rec['Cpk']} / ${rec['Ppk']}`)) +
-    tr('Xbar UCL / CL / LCL', xmlEsc(`${rec['Xbar UCL']} / ${rec['Xbar CL']} / ${rec['Xbar LCL']}`)) +
-    tr('R UCL / CL' + (rec['R USL'] ? ' / USL' : ''), xmlEsc(`${rec['R UCL']} / ${rec['R CL']}` + (rec['R USL'] ? ` / ${rec['R USL']}` : ''))) +
+    tr('관리도 종류', xmlEsc(st.typeName)) +
+    st.panels.map(p => tr(`${p.key} UCL / CL${p.lcl ? ' / LCL' : ''}` + (p === st.disp && rec['R USL'] ? ' / USL' : ''),
+      xmlEsc(lim(p) + (p === st.disp && rec['R USL'] ? ` / ${rec['R USL']}` : '')))).join('') +
     `</table>` + details +
     (judge.others.length ? `<p style="color:#6b7280">(참고) 기존 Lot 이상: ${xmlEsc(judge.others.map(x => `${x.chart} Rule ${x.rule}: ${x.lots.join(', ')}`).join(' / '))}` +
       ' - 이전 저장 때 이미 알림 대상이었던 Lot</p>' : '') +
     `<table style="border-collapse:collapse;margin-top:8px">` +
     (rec['SPC파일'] ? tr('SPC 파일', xmlEsc(win(rec['SPC파일'])) + '<br>시트: ' + xmlEsc(rec['SPC파일'].split('#')[1] || '')) : '') +
-    (rec['그래프(XbarR)'] ? tr('Xbar-R 그래프', xmlEsc(win(rec['그래프(XbarR)']))) : '') +
-    `</table><p style="color:#6b7280;font-size:12px">판정 기준: Minitab 특수 원인 검정 (Xbar 관리도 Rule 1~8, R 관리도 Rule 1~4). ` +
+    (rec['그래프(XbarR)'] ? tr(`${st.typeName} 그래프`, xmlEsc(win(rec['그래프(XbarR)']))) : '') +
+    `</table><p style="color:#6b7280;font-size:12px">판정 기준: ${xmlEsc(rulesNoteText(st).replace(/^※ /, '').replace(/\. 그래프의.*$/, ''))}. ` +
     `이번 저장에서 새로 추가된 Lot 에서 난 이상만 알림을 보냅니다.<br>공정능력 산출 프로그램이 자동으로 보낸 메일입니다.</p></body></html>`;
   return { subject, row, body };
 }
@@ -3111,6 +3252,133 @@ async function connectAlertFolder() {
     if (e.name !== 'AbortError') alert('알림 폴더 연결 실패: ' + e.message);
   }
   setAlertStatus();
+}
+
+// ---------- 조성별 관리도 설정 (공용 폴더의 관리도설정.csv, 이 PC 에도 사본 보관) ----------
+//  조성(리포트 제목)마다 관리도 종류 · 부분군 크기 · 산포 관리도 USL · 규격선 표시를 저장해 두고,
+//  제목을 입력하면 자동으로 화면에 적용
+const CHART_SETTINGS_CSV = '관리도설정.csv';
+const CHART_SETTING_COLUMNS = ['제목(조성)', '관리도종류', '부분군크기', '산포관리도USL', '규격선표시', '수정일시', '수정자'];
+const CHART_SETTINGS_LOCAL = 'capability-chart-settings';
+let chartSettings = {};   // 조성 → CSV 한 줄
+
+function saveLocalChartSettings() {
+  try { localStorage.setItem(CHART_SETTINGS_LOCAL, JSON.stringify(chartSettings)); } catch (e) {}
+}
+function loadLocalChartSettings() {
+  try { chartSettings = JSON.parse(localStorage.getItem(CHART_SETTINGS_LOCAL) || '{}') || {}; } catch (e) { chartSettings = {}; }
+}
+
+// 공용 폴더의 설정 파일 읽기 (없으면 이 PC 사본 그대로)
+async function loadChartSettings() {
+  if (!dirHandle) return;
+  try {
+    const fh = await dirHandle.getFileHandle(CHART_SETTINGS_CSV);
+    const { records } = await readCsvFile(fh);
+    const fromFile = {};
+    records.forEach(r => { if (r['제목(조성)']) fromFile[r['제목(조성)']] = r; });
+    chartSettings = fromFile;
+    saveLocalChartSettings();
+  } catch (e) { /* 아직 파일이 없음 */ }
+  updateChartSettingStatus();
+}
+
+// 지금 화면의 관리도 설정
+function currentChartSetting() {
+  return {
+    '관리도종류': CHART_TYPES[currentChartType()].name,
+    '부분군크기': currentLayout() === 'size' ? document.getElementById('subgroupSize').value.trim() : '',
+    '산포관리도USL': document.getElementById('xbarrRUsl').value.trim(),
+    '규격선표시': document.getElementById('xbarrSpec').checked ? 'Y' : 'N'
+  };
+}
+
+const settingText = st => [st['관리도종류'], st['부분군크기'] ? `부분군 ${st['부분군크기']}` : '부분군 행 위치',
+  st['산포관리도USL'] ? `USL ${st['산포관리도USL']}` : '', st['규격선표시'] === 'Y' ? '규격선 표시' : ''].filter(Boolean).join(' · ');
+
+function updateChartSettingStatus() {
+  const el = document.getElementById('chartSettingStatus');
+  if (!el) return;
+  const title = document.getElementById('reportTitle').value.trim();
+  const saved = title ? chartSettings[title] : null;
+  const cur = currentChartSetting();
+  if (!title) { el.innerText = '리포트 제목(조성)을 입력하면 조성별 설정을 불러옵니다.'; el.style.color = '#6b7280'; return; }
+  if (!saved) { el.innerText = `'${title}' 저장된 설정 없음 - 지금 화면 설정(${settingText(cur)})으로 분석합니다.`; el.style.color = '#6b7280'; return; }
+  const same = Object.keys(cur).every(k => String(saved[k] || '') === String(cur[k] || '') || (k === '부분군크기' && !saved[k]));
+  const who = [saved['수정일시'], saved['수정자']].filter(Boolean).join(' ');
+  el.innerText = same ? `'${title}' 저장된 설정 적용 중: ${settingText(saved)}${who ? ` (${who})` : ''}`
+    : `'${title}' 저장된 설정(${settingText(saved)})과 지금 화면이 다릅니다. 이 설정으로 바꾸려면 [이 조성 관리도 설정 저장]을 누르세요.`;
+  el.style.color = same ? '#008a3e' : '#b45309';
+}
+
+function onChartTypeChange() {
+  document.getElementById('dispUslLabel').innerText = CHART_TYPES[currentChartType()].disp;
+  updateChartSettingStatus();
+}
+
+// 조성의 저장된 설정을 화면에 적용 (없으면 그대로)
+function applyChartSettings(title) {
+  const st = title ? chartSettings[title] : null;
+  if (st) {
+    const key = chartTypeKey(st['관리도종류']);
+    if (key) document.getElementById('chartType').value = key;
+    if (st['부분군크기']) {
+      document.querySelector('input[name="layout"][value="size"]').checked = true;
+      document.getElementById('subgroupSize').value = st['부분군크기'];
+    }
+    document.getElementById('xbarrRUsl').value = st['산포관리도USL'] || '';
+    document.getElementById('xbarrSpec').checked = st['규격선표시'] === 'Y';
+    updateLayoutUi();
+  }
+  onChartTypeChange();
+}
+
+async function saveChartSettings() {
+  const title = document.getElementById('reportTitle').value.trim();
+  if (!title) { alert('리포트 제목(조성)을 먼저 입력해주세요.'); document.getElementById('reportTitle').focus(); return; }
+  const author = document.getElementById('author').value.trim();
+  const now = new Date();
+  const pad = v => String(v).padStart(2, '0');
+  const row = Object.assign({ '제목(조성)': title }, currentChartSetting(), {
+    '수정일시': `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    '수정자': author
+  });
+  let where = '이 PC 에만 저장했습니다. 공용 폴더를 연결하면 모든 작업자가 같이 쓸 수 있습니다.';
+  if (hasFsApi() && dirHandle && await ensurePermission(true)) {
+    try {
+      // 저장 직전에 파일을 다시 읽어 다른 사람이 바꾼 조성 설정을 지우지 않도록
+      const fh = await dirHandle.getFileHandle(CHART_SETTINGS_CSV, { create: true });
+      const { records } = await readCsvFile(fh);
+      const rows = records.filter(r => r['제목(조성)'] && r['제목(조성)'] !== title).concat([row]);
+      const w = await fh.createWritable();
+      await w.write('﻿' + [CHART_SETTING_COLUMNS.map(csvEscape).join(',')]
+        .concat(rows.map(r => CHART_SETTING_COLUMNS.map(h => csvEscape(r[h])).join(','))).join('\r\n') + '\r\n');
+      await w.close();
+      chartSettings = {};
+      rows.forEach(r => { chartSettings[r['제목(조성)']] = r; });
+      where = `공용 폴더의 ${CHART_SETTINGS_CSV} 에 저장했습니다. 모든 작업자에게 같이 적용됩니다.`;
+    } catch (e) {
+      alert(`${CHART_SETTINGS_CSV} 를 저장하지 못했습니다. 다른 사람이 엑셀에서 열어두었다면 닫은 뒤 다시 저장해주세요.\n(${e.message})`);
+      return;
+    }
+  } else {
+    chartSettings[title] = row;
+  }
+  saveLocalChartSettings();
+  updateChartSettingStatus();
+  alert(`'${title}' 관리도 설정을 저장했습니다.\n${settingText(row)}\n\n${where}`);
+}
+
+// 분석 후 관리도 종류 추천 (참고)
+function showChartRecommend(input) {
+  const el = document.getElementById('chartRecommend');
+  const rec = recommendChartType(input);
+  if (!rec) { el.style.display = 'none'; return; }
+  const same = rec.key === currentChartType();
+  el.innerHTML = `${same ? '✔' : '💡'} 데이터 기준 추천 관리도: <b>${CHART_TYPES[rec.key].name}</b>${same ? ' (지금 설정과 같음)' : ''}` +
+    ` <span style="color:#6b7280">- ${escapeHtml(rec.why.join(', '))}. 참고용이며, 조성별 기준은 담당자가 정해 저장해주세요.</span>`;
+  el.style.color = same ? '#008a3e' : '#b45309';
+  el.style.display = 'block';
 }
 
 // ---------- 기록 관리 (삭제 / 이어서 저장할 때 이전 기록 대체) ----------
@@ -3308,7 +3576,11 @@ function loadRecord(index) {
     else if (layoutText === '부분군크기지정' && legacy) spec = legacy[1];
     document.getElementById('subgroupSize').value = spec;
   }
+  // 관리도: 기록 당시 설정 그대로 (관리도종류가 없는 예전 기록은 Xbar-R)
+  document.getElementById('chartType').value = chartTypeKey(r['관리도종류']) || 'xbarr';
+  document.getElementById('xbarrRUsl').value = r['R USL'] && r['R USL'] !== '*' ? r['R USL'] : '';
   updateLayoutUi();
+  onChartTypeChange();
   analyzeData();
   document.getElementById('reportCapture').scrollIntoView({ behavior: 'smooth' });
 }
@@ -3325,6 +3597,14 @@ function copySharePath() {
 // 페이지를 열 때: 작성자 이름 복원, 이전에 연결한 CSV 가 있으면 다시 연결
 (async function initShare() {
   document.getElementById('sharePathText').innerText = SHARE_PATH;
+  // 조성별 관리도 설정: 이 PC 사본 → 제목이 바뀌면 그 조성 설정 적용
+  loadLocalChartSettings();
+  const titleEl = document.getElementById('reportTitle');
+  titleEl.addEventListener('change', () => applyChartSettings(titleEl.value.trim()));
+  titleEl.addEventListener('input', updateChartSettingStatus);
+  document.getElementById('subgroupSize').addEventListener('input', updateChartSettingStatus);
+  document.querySelectorAll('input[name="layout"]').forEach(i => i.addEventListener('change', updateChartSettingStatus));
+  applyChartSettings(titleEl.value.trim());
   try { document.getElementById('author').value = localStorage.getItem('capability-author') || ''; } catch (e) {}
   if (!hasFsApi()) {
     setShareStatus('이 브라우저는 공용 폴더 연결을 지원하지 않습니다. Chrome 또는 Edge 로 열어주세요.', true);
@@ -3333,8 +3613,10 @@ function copySharePath() {
   alertDirHandle = await idb('get', 'alertDirHandle');
   setAlertStatus();
   dirHandle = await idb('get', 'dirHandle');
-  if (dirHandle) await refreshRecords(false);
-  else setShareStatus('연결된 공용 폴더가 없습니다. [공용 폴더 연결]을 눌러 2026 폴더를 선택해주세요.');
+  if (dirHandle) {
+    await refreshRecords(false);
+    if (await ensurePermission(false)) applyChartSettings(titleEl.value.trim());
+  } else setShareStatus('연결된 공용 폴더가 없습니다. [공용 폴더 연결]을 눌러 2026 폴더를 선택해주세요.');
 })();
 </script>
 
